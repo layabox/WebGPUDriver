@@ -114,17 +114,4 @@ export class WebGPUBaseRenderNode extends WebBaseRenderNode {
         }
     }
 
-    /**
-     * @param value :RenderElementObj
-     */
-    setRenderelements(value: WebGPURenderElement3D[]): void {
-        this.renderelements.length = 0;
-        for (var i = 0; i < value.length; i++) {
-            this.renderelements.push(value[i]);
-            value[i].owner = this;
-        }
-    }
-
-
-
 }
