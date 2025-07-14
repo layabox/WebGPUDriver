@@ -33,8 +33,6 @@ export class WebGPURenderElement2D implements IRenderElement2D, IRenderPipelineI
 
     protected _nodeCommonMap: string[] = [];
 
-    protected _value2DgpuRS: WebGPUBindGroup;
-
     protected depthStencilParam: DepthStencilParam = new DepthStencilParam(); //模板参数
 
     protected _geometryID: number = null;
