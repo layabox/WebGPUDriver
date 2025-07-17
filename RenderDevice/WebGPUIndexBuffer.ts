@@ -1,4 +1,3 @@
-import { buffer } from "stream/consumers";
 import { BufferTargetType, BufferUsage } from "../../../RenderEngine/RenderEnum/BufferTargetType";
 import { IndexFormat } from "../../../RenderEngine/RenderEnum/IndexFormat";
 import { IGPUBuffer } from "../../DriverDesign/RenderDevice/ComputeShader/IComputeContext";

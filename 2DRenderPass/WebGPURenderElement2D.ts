@@ -9,9 +9,7 @@ import { IRenderElement2D } from "../../DriverDesign/2DRenderPass/IRenderElement
 import { ShaderData } from "../../DriverDesign/RenderDevice/ShaderData";
 import { IRenderStruct2D } from "../../RenderModuleData/Design/2D/IRenderStruct2D";
 import { RenderState } from "../../RenderModuleData/Design/RenderState";
-import { WebRenderStruct2D } from "../../RenderModuleData/WebModuleData/2D/WebRenderStruct2D";
 import { WebDefineDatas } from "../../RenderModuleData/WebModuleData/WebDefineDatas";
-import { WebGPURenderElement3D } from "../3DRenderPass/WebGPURenderElement3D";
 import { WebGPUBindGroup, WebGPUBindGroupCache } from "../RenderDevice/WebGPUBindGroupCache";
 import { WebGPURenderBundle } from "../RenderDevice/WebGPUBundle/WebGPURenderBundle";
 import { WebGPUCommandUniformMap } from "../RenderDevice/WebGPUCommandUniformMap";
@@ -29,12 +27,11 @@ import { WebGPURenderContext2D } from "./WebGPURenderContext2D";
 
 const zeroFlag = new Vector2(0, 0);
 export class WebGPURenderElement2D implements IRenderElement2D, IRenderPipelineInfo {
+    static _matChangeFlagMap: Map<string, Map<number, Vector2[]>> = new Map();//根据shaderpass name 来取到Map，根据shaderDataID，拿到三个change变量，1、Bindgroup，2、bindgroupLayout，3defineFlag
 
     static _compileDefine: WebDefineDatas = new WebDefineDatas();
 
     protected _nodeCommonMap: string[] = [];
-
-    protected _value2DgpuRS: WebGPUBindGroup;
 
     protected depthStencilParam: DepthStencilParam = new DepthStencilParam(); //模板参数
 
@@ -546,9 +543,9 @@ export class WebGPURenderElement2D implements IRenderElement2D, IRenderPipelineI
         this._drawPassInfo.matCacheFlag.setValue(Stat.loopCount, WebGPURenderEngine._instance._framePassCount);
         if (this._materialShaderData) {
             let shadername = this._subShader._owner.name;
-            if (!WebGPURenderElement3D._matChangeFlagMap.has(shadername))
-                WebGPURenderElement3D._matChangeFlagMap.set(shadername, new Map())
-            let shadermap = WebGPURenderElement3D._matChangeFlagMap.get(shadername);
+            if (!WebGPURenderElement2D._matChangeFlagMap.has(shadername))
+                WebGPURenderElement2D._matChangeFlagMap.set(shadername, new Map())
+            let shadermap = WebGPURenderElement2D._matChangeFlagMap.get(shadername);
             if (!shadermap.has(this._materialShaderData._id)) {
                 let flagArray = [new Vector2(Stat.loopCount, WebGPURenderEngine._instance._framePassCount), new Vector2(Stat.loopCount, WebGPURenderEngine._instance._framePassCount), new Vector2(Stat.loopCount, WebGPURenderEngine._instance._framePassCount)];
                 shadermap.set(this._materialShaderData._id, flagArray);
