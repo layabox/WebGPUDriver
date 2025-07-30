@@ -212,8 +212,8 @@ export class WebGPUBindGroupCache {
         });
 
         if (addition) {
-            addition.forEach((data: ShaderData, mapName: string) => {
-                func2(mapName, data as WebGPUShaderData);
+            Array.from(addition.keys()).sort().forEach((mapName: string) => {
+                func2(mapName, addition.get(mapName) as WebGPUShaderData);
             });
         }
 

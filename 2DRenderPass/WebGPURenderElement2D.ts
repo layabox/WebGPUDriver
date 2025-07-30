@@ -273,7 +273,7 @@ export class WebGPURenderElement2D implements IRenderElement2D, IRenderPipelineI
             pass.moduleData.attributeLocations = attributeLocations;
 
             let passData = pass.moduleData;
-            passData.additionShaderData = Array.from(this._additinalArray);;
+            passData.additionShaderData = Array.from(this._additinalArray).sort();
 
             //获取着色器实例，先查找缓存，如果没有则创建
             const shaderInstance = pass.withCompile(comDef, true) as WebGPUShaderInstance;
