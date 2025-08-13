@@ -1,5 +1,6 @@
+import { LayaGL } from "../../../layagl/LayaGL";
+import { StatisticsElement } from "../../../layagl/StatisticsContext";
 import { DrawType } from "../../../RenderEngine/RenderEnum/DrawType";
-import { GPUEngineStatisticsInfo } from "../../../RenderEngine/RenderEnum/RenderStatInfo";
 import { WebGPUBindGroup } from "./WebGPUBindGroupCache";
 import { WebGPURenderEngine } from "./WebGPURenderEngine";
 import { WebGPURenderGeometry } from "./WebGPURenderGeometry";
@@ -182,120 +183,7 @@ export abstract class WebGPURenderEncoder {
 
     applyGeometry(geometry: WebGPURenderGeometry) {
         let triangles1 = geometry.applyToEncoder(this.encoder)
-        WebGPURenderEngine._instance._addStatisticsInfo(GPUEngineStatisticsInfo.C_TriangleCount, triangles1);
         return triangles1;
-
-        //解构geometry中的属性，减少代码重复
-        //const { bufferState, drawType, instanceCount, _drawArrayInfo, _drawElementInfo, _drawIndirectInfo } = geometry;
-        //const { _vertexBuffers: vertexBuffers, _bindedIndexBuffer: indexBuffer } = bufferState;
-        const bufferState = geometry.bufferState;
-        const drawType = geometry.drawType;
-
-        const indexBuffer = bufferState._bindedIndexBuffer;
-
-        let indexByte = 2; //index的字节数
-
-        let vb0 = bufferState.vb0;
-        let enc = this.encoder;
-        if (vb0) {
-            let vb = vb0.source;
-            enc.setVertexBuffer(0, vb._source, 0, vb._size)
-        } else {
-            const vertexBuffers = bufferState._vertexBuffers;
-            let vbCnt = vertexBuffers.length;
-            for (let i = 0; i < vbCnt; i++) {
-                let vb = vertexBuffers[i].source;
-                enc.setVertexBuffer(i, vb._source, 0, vb._size)
-            }
-        }
-        if (indexBuffer) {
-            indexByte = geometry.gpuIndexByte;
-            enc.setIndexBuffer(indexBuffer.source._source, geometry.gpuIndexFormat, 0, indexBuffer.source._size);
-        }
-
-        //绘制的三角形数量
-        let triangles = 0;
-
-        //根据不同的数据类型绘制
-        let count = 0, start = 0;
-        switch (drawType) {
-            case DrawType.DrawArray:
-                {
-                    let _drawArrayInfo = geometry._drawArrayInfo;
-                    for (let i = _drawArrayInfo.length - 1; i > -1; i--) {
-                        count = _drawArrayInfo[i].count;
-                        start = _drawArrayInfo[i].start;
-                        triangles += count - 2;
-                        enc.draw(count, 1, start, 0);
-                    }
-                }
-                break;
-            case DrawType.DrawElement:
-                {
-                    let info0 = geometry._drawElementInfo0;
-                    if (info0) {
-                        count = info0.elementCount;
-                        enc.drawIndexed(count, 1, info0.elementStart / indexByte, 0);
-                        triangles += count / 3;
-                    } else {
-                        let _drawElementInfo = geometry._drawElementInfo;
-                        for (let i = _drawElementInfo.length - 1; i > -1; i--) {
-                            let info = _drawElementInfo[i];
-                            count = info.elementCount;
-                            enc.drawIndexed(count, 1, info.elementStart / indexByte, 0);
-                            triangles += count / 3;
-                        }
-                    }
-                }
-                break;
-            case DrawType.DrawArrayInstance:
-                {
-                    let _drawArrayInfo = geometry._drawArrayInfo;
-                    const instanceCount = geometry.instanceCount;
-                    for (let i = _drawArrayInfo.length - 1; i > -1; i--) {
-                        let info = _drawArrayInfo[i];
-                        count = info.count;
-                        start = info.start;
-                        triangles += (count - 2) * instanceCount;
-                        enc.draw(count, instanceCount, start, 0);
-                        WebGPURenderEngine._instance._addStatisticsInfo(GPUEngineStatisticsInfo.C_Instancing_DrawCallCount, 1);
-                    }
-                }
-                break;
-            case DrawType.DrawElementInstance:
-                {
-                    let _drawElementInfo = geometry._drawElementInfo;
-                    const instanceCount = geometry.instanceCount;
-                    for (let i = _drawElementInfo.length - 1; i > -1; i--) {
-                        count = _drawElementInfo[i].elementCount;
-                        start = _drawElementInfo[i].elementStart;
-                        triangles += count / 3 * instanceCount;
-                        enc.drawIndexed(count, instanceCount, start / indexByte, 0);
-                        WebGPURenderEngine._instance._addStatisticsInfo(GPUEngineStatisticsInfo.C_Instancing_DrawCallCount, 1);
-                    }
-                }
-                break;
-            case DrawType.DrawArrayIndirect:
-                {
-                    let _drawIndirectInfo = geometry._drawIndirectInfo;
-                    for (let i = _drawIndirectInfo.length - 1; i > -1; i--) {
-                        enc.drawIndirect(_drawIndirectInfo[i].buffer.getNativeBuffer()._source, _drawIndirectInfo[i].offset);
-                    }
-                    WebGPURenderEngine._instance._addStatisticsInfo(GPUEngineStatisticsInfo.C_Instancing_DrawCallCount, _drawIndirectInfo.length);
-                }
-                break;
-            case DrawType.DrawElementIndirect:
-                {
-                    let _drawIndirectInfo = geometry._drawIndirectInfo;
-                    for (let i = _drawIndirectInfo.length - 1; i > -1; i--) {
-                        enc.drawIndexedIndirect(_drawIndirectInfo[i].buffer.getNativeBuffer()._source, _drawIndirectInfo[i].offset);
-                    }
-                    WebGPURenderEngine._instance._addStatisticsInfo(GPUEngineStatisticsInfo.C_Instancing_DrawCallCount, _drawIndirectInfo.length);
-                }
-                break;
-        }
-        WebGPURenderEngine._instance._addStatisticsInfo(GPUEngineStatisticsInfo.C_TriangleCount, triangles);
-        return triangles;
     }
 
     applyGeometryIndex(geometry: WebGPURenderGeometry, index: number) {
@@ -343,7 +231,6 @@ export abstract class WebGPURenderEncoder {
                     start = info.start;
                     triangles += (count - 2) * instanceCount;
                     this.encoder.draw(count, instanceCount, start, 0);
-                    WebGPURenderEngine._instance._addStatisticsInfo(GPUEngineStatisticsInfo.C_Instancing_DrawCallCount, 1);
                     break;
                 }
             case DrawType.DrawElementInstance:
@@ -353,25 +240,25 @@ export abstract class WebGPURenderEncoder {
                     start = info.elementStart;
                     triangles += count / 3 * instanceCount;
                     this.encoder.drawIndexed(count, instanceCount, start / indexByte, 0);
-                    WebGPURenderEngine._instance._addStatisticsInfo(GPUEngineStatisticsInfo.C_Instancing_DrawCallCount, 1);
+
                     break;
                 }
             case DrawType.DrawArrayIndirect:
                 {
                     let info = _drawIndirectInfo[index];
                     this.encoder.drawIndirect(info.buffer.getNativeBuffer()._source, info.offset);
-                    WebGPURenderEngine._instance._addStatisticsInfo(GPUEngineStatisticsInfo.C_Instancing_DrawCallCount, 1);
+
                     break;
                 }
             case DrawType.DrawElementIndirect:
                 {
                     let info = _drawIndirectInfo[index];
                     this.encoder.drawIndexedIndirect(info.buffer.getNativeBuffer()._source, info.offset);
-                    WebGPURenderEngine._instance._addStatisticsInfo(GPUEngineStatisticsInfo.C_Instancing_DrawCallCount, 1);
+
                     break;
                 }
         }
-        WebGPURenderEngine._instance._addStatisticsInfo(GPUEngineStatisticsInfo.C_TriangleCount, triangles);
+
         return triangles;
     }
 
@@ -446,6 +333,6 @@ export class WebGPURenderCommandEncoder extends WebGPURenderEncoder {
      * 销毁
      */
     destroy() {
-        WebGPUGlobal.releaseId(this);
+
     }
 }

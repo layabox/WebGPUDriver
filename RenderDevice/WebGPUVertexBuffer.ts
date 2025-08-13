@@ -130,7 +130,6 @@ export class WebGPUVertexBuffer implements IVertexBuffer, IGPUBuffer {
     }
 
     destroy(): void {
-        WebGPUGlobal.releaseId(this);
         this.source.release();
         // todo remove cache
         this._vertexDeclaration = null;

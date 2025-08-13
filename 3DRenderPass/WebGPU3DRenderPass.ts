@@ -11,21 +11,19 @@ import { Scene3DShaderDeclaration } from "../../../d3/core/scene/Scene3DShaderDe
 import { DepthPass } from "../../../d3/depthMap/DepthPass";
 import { ShadowCasterPass } from "../../../d3/shadowMap/ShadowCasterPass";
 import { LayaGL } from "../../../layagl/LayaGL";
+import { StatisticsElement } from "../../../layagl/StatisticsContext";
 import { Vector4 } from "../../../maths/Vector4";
 import { Viewport } from "../../../maths/Viewport";
 import { DepthTextureMode, RenderTexture } from "../../../resource/RenderTexture";
-import { Texture2D } from "../../../resource/Texture2D";
+import { Browser } from "../../../utils/Browser";
 import { Stat } from "../../../utils/Stat";
 import { IRender3DProcess } from "../../DriverDesign/3DRenderPass/I3DRenderPass";
-import { ISceneRenderManager } from "../../DriverDesign/3DRenderPass/ISceneRenderManager";
 import { WebBaseRenderNode } from "../../RenderModuleData/WebModuleData/3D/WebBaseRenderNode";
 import { WebDirectLight } from "../../RenderModuleData/WebModuleData/3D/WebDirectLight";
 import { WebCameraNodeData } from "../../RenderModuleData/WebModuleData/3D/WebModuleData";
 import { WebSceneRenderManager } from "../../RenderModuleData/WebModuleData/3D/WebScene3DRenderManager";
 import { WebSpotLight } from "../../RenderModuleData/WebModuleData/3D/WebSpotLight";
 import { WebGPUCommandUniformMap } from "../RenderDevice/WebGPUCommandUniformMap";
-import { WebGPUGlobal } from "../RenderDevice/WebGPUStatis/WebGPUGlobal";
-import { WebGPUStatis } from "../RenderDevice/WebGPUStatis/WebGPUStatis";
 import { WebGPUForwardAddRP } from "./WebGPUForwardAddRP";
 import { WebGPURenderContext3D } from "./WebGPURenderContext3D";
 
@@ -212,6 +210,8 @@ export class WebGPU3DRenderPass implements IRender3DProcess {
      * @param count 
      */
     private _renderForwardAddCameraPass(context: WebGPURenderContext3D, renderPass: WebGPUForwardAddRP, list: WebBaseRenderNode[], count: number) {
+
+        var time = Browser.now();//T_Render_ShadowPassMode Stat
         if (renderPass.shadowCastPass) {
             if (renderPass.enableDirectLightShadow) {
                 context.sceneData.addDefine(Scene3DShaderDeclaration.SHADERDEFINE_SHADOW);
@@ -241,11 +241,17 @@ export class WebGPU3DRenderPass implements IRender3DProcess {
         else {
             context.sceneData.removeDefine(Scene3DShaderDeclaration.SHADERDEFINE_SHADOW_SPOT);
         }
+        LayaGL.statAgent.recordTimeData(StatisticsElement.T_ShadowPass, Browser.now() - time);//Stat
+
         renderPass.renderPass.render(context, list, count);
         renderPass._beforeImageEffectCMDS && this._renderCmd(renderPass._beforeImageEffectCMDS, context);
 
-        if (renderPass.enablePostProcess && renderPass.postProcess)
+        if (renderPass.enablePostProcess && renderPass.postProcess) {
+            time = Browser.now();
             this._renderPostProcess(renderPass.postProcess, context);
+            LayaGL.statAgent.recordTimeData(StatisticsElement.T_Render_PostProcess, Browser.now() - time);//Stat
+        }
+
 
         renderPass._afterAllRenderCMDS && this._renderCmd(renderPass._afterAllRenderCMDS, context);
 
@@ -279,7 +285,6 @@ export class WebGPU3DRenderPass implements IRender3DProcess {
      */
     fowardRender(context: WebGPURenderContext3D, camera: Camera): void {
         Camera.depthPass.cleanUp(camera);
-        WebGPUStatis.startFrame();
         this._renderDepth(camera);
         this._initRenderPass(camera, context);
         let renderList = this.render3DManager.baseRenderList.elements;
@@ -291,8 +296,6 @@ export class WebGPU3DRenderPass implements IRender3DProcess {
      * 销毁
      */
     destroy() {
-        WebGPUGlobal.releaseId(this);
-
         this._defaultShadowMap.destroy();
         this._defaultShadowMap = null;
 

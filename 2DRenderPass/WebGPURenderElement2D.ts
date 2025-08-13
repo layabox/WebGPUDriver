@@ -21,7 +21,6 @@ import { WebGPURenderGeometry } from "../RenderDevice/WebGPURenderGeometry";
 import { DepthStencilParam, getDepthStencilParamFromMaterial, getDepthStencilParamFromShader, IRenderPipelineInfo, WebGPUBlendState, WebGPUBlendStateCache, WebGPUDepthStencilState, WebGPUDepthStencilStateCache } from "../RenderDevice/WebGPURenderPipelineHelper";
 import { WebGPUShaderData } from "../RenderDevice/WebGPUShaderData";
 import { WebGPUShaderInstance } from "../RenderDevice/WebGPUShaderInstance";
-import { WebGPUGlobal } from "../RenderDevice/WebGPUStatis/WebGPUGlobal";
 import { WebGPUUniformBufferBase } from "../RenderDevice/WebGPUUniform/WebGPUUniformBufferBase";
 import { WebGPURenderContext2D } from "./WebGPURenderContext2D";
 
@@ -698,6 +697,5 @@ export class WebGPURenderElement2D implements IRenderElement2D, IRenderPipelineI
      */
     destroy() {
         this.globalShaderData = null;
-        WebGPUGlobal.releaseId(this);
     }
 }

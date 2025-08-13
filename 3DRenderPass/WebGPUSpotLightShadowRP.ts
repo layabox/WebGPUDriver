@@ -7,12 +7,15 @@ import { Scene3DShaderDeclaration } from "../../../d3/core/scene/Scene3DShaderDe
 import { DepthPass } from "../../../d3/depthMap/DepthPass";
 import { ShadowCasterPass } from "../../../d3/shadowMap/ShadowCasterPass";
 import { ShadowSpotData } from "../../../d3/shadowMap/ShadowSliceData";
+import { LayaGL } from "../../../layagl/LayaGL";
+import { StatisticsElement } from "../../../layagl/StatisticsContext";
 import { Color } from "../../../maths/Color";
 import { MathUtils3D } from "../../../maths/MathUtils3D";
 import { Matrix4x4 } from "../../../maths/Matrix4x4";
 import { Vector3 } from "../../../maths/Vector3";
 import { Vector4 } from "../../../maths/Vector4";
 import { Viewport } from "../../../maths/Viewport";
+import { Browser } from "../../../utils/Browser";
 import { RenderCullUtil } from "../../DriverCommon/RenderCullUtil";
 import { RenderListQueue } from "../../DriverCommon/RenderListQueue";
 import { InternalRenderTarget } from "../../DriverDesign/RenderDevice/InternalRenderTarget";
@@ -114,7 +117,10 @@ export class WebGPUSpotLightShadowRP {
 
         this._getShadowBias(shadowSpotData.resolution, this._shadowBias);
         this._setupShadowCasterShaderValues(shaderData, shadowSpotData, this._shadowBias);
+
+        var time = Browser.now();//T_ShadowMapCull Stat
         RenderCullUtil.cullSpotShadow(shadowSpotData.cameraCullInfo, list, count, this._renderQueue, context);
+        LayaGL.statAgent.recordTimeData(StatisticsElement.T_CullShadow, Browser.now() - time);//Stat
 
         let cameraDepthTex = context.cameraData.getTexture(DepthPass.DEPTHTEXTURE);
         shadowSpotData.cameraShaderValue.setTexture(DepthPass.DEPTHTEXTURE, cameraDepthTex);
@@ -132,6 +138,7 @@ export class WebGPUSpotLightShadowRP {
 
         context.setClearData(RenderClearFlag.Depth, Color.BLACK, 1, 0);
         this._renderQueue.renderQueue(context);
+        LayaGL.statAgent.recordCTData(StatisticsElement.CT_ShadowDrawCall, this._renderQueue.elements.length);
         this._applyCasterPassCommandBuffer(context);
         this._applyRenderData(context.sceneData, context.cameraData);
 

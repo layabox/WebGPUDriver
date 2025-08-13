@@ -1,6 +1,7 @@
 import { RenderClearFlag } from "../../../RenderEngine/RenderEnum/RenderClearFlag";
 import { Shader3D } from "../../../RenderEngine/RenderShader/Shader3D";
 import { LayaGL } from "../../../layagl/LayaGL";
+import { StatisticsElement } from "../../../layagl/StatisticsContext";
 import { Color } from "../../../maths/Color";
 import { Vector2 } from "../../../maths/Vector2";
 import { Viewport } from "../../../maths/Viewport";
@@ -20,7 +21,6 @@ import { WebGPUGlobalPipeLineCacheInfo } from "../RenderDevice/WebGPURenderDevic
 import { WebGPURenderEngine } from "../RenderDevice/WebGPURenderEngine";
 import { WebGPURenderPassHelper } from "../RenderDevice/WebGPURenderPassHelper";
 import { WebGPUShaderData } from "../RenderDevice/WebGPUShaderData";
-import { WebGPUStatis } from "../RenderDevice/WebGPUStatis/WebGPUStatis";
 import { WebGPUUniformBufferBase } from "../RenderDevice/WebGPUUniform/WebGPUUniformBufferBase";
 import { WebGPURenderElement2D } from "./WebGPURenderElement2D";
 
@@ -191,7 +191,6 @@ export class WebGPURenderContext2D implements IRenderContext2D {
         engine.upload(); //上传Uniform数据
         this.device.queue.submit([this.renderCommand.finish()]);
         this._needStart = true;
-        WebGPUStatis.addSubmit(); //统计提交次数
     }
 
     /**
@@ -244,6 +243,7 @@ export class WebGPURenderContext2D implements IRenderContext2D {
             elements[i]._render(this, this.renderCommand);
         }
         this._submit();
+        LayaGL.statAgent.recordCTData(StatisticsElement.CT_2DDrawCall, list.length);
         WebGPURenderEngine._instance._framePassCount++;
         return 0;
     }
@@ -292,6 +292,7 @@ export class WebGPURenderContext2D implements IRenderContext2D {
         WebGPURenderEngine._instance.gpuBufferMgr.upload();
         node._render(this, this.renderCommand);
         this._submit();
+        LayaGL.statAgent.recordCTData(StatisticsElement.CT_2DDrawCall, 1);
         WebGPURenderEngine._instance._framePassCount++;
     }
 

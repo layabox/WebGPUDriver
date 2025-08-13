@@ -311,7 +311,6 @@ export class WebGPUShaderInstance implements IShaderInstance {
      */
     _disposeResource(): void {
         if (!this._destroyed) {
-            WebGPUGlobal.releaseId(this);
             this._destroyed = true;
             this.uniformSetMap.clear();
             this.uniformResourcesCacheKey.clear();

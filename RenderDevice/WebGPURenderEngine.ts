@@ -1,7 +1,6 @@
 import { Laya } from "../../../../Laya";
 import { RenderCapable } from "../../../RenderEngine/RenderEnum/RenderCapable";
 import { RenderParams } from "../../../RenderEngine/RenderEnum/RenderParams";
-import { GPUEngineStatisticsInfo } from "../../../RenderEngine/RenderEnum/RenderStatInfo";
 import { RenderTargetFormat } from "../../../RenderEngine/RenderEnum/RenderTargetFormat";
 import { EventDispatcher } from "../../../events/EventDispatcher";
 import { NotImplementedError } from "../../../utils/Error";
@@ -16,9 +15,7 @@ import { WebGPUCapable } from "./WebGPUCapable";
 import { WebGPUInternalRT } from "./WebGPUInternalRT";
 import { WebGPUPipelineCache } from "./WebGPUPipelineCache";
 import { WebGPUShaderData } from "./WebGPUShaderData";
-import { WebGPUGlobal } from "./WebGPUStatis/WebGPUGlobal";
 import { WebGPUTextureContext, WebGPUTextureFormat } from "./WebGPUTextureContext";
-import { WebGPUTimingManager } from "./WebGPUTimingManager";
 import { WebGPUBufferManager } from "./WebGPUUniform/WebGPUBufferManager";
 
 export class WebGPUConfig {
@@ -79,8 +76,6 @@ export class WebGPURenderEngine extends EventDispatcher implements IRenderEngine
     _lodTextureSample: boolean = false;
     _breakTextureSample: boolean = false;
 
-    _enableStatistics: boolean = false;
-
     _framePassCount: number = 0;
 
     //用于GPU时间戳
@@ -97,10 +92,7 @@ export class WebGPURenderEngine extends EventDispatcher implements IRenderEngine
     private _adapterSupportedExtensions: GPUFeatureName[];
     private _deviceEnabledExtensions: GPUFeatureName[];
 
-    private _GPUStatisticsInfo: Map<GPUEngineStatisticsInfo, number> = new Map();
-
     gpuBufferMgr: WebGPUBufferManager; //GPU大内存管理器
-    timingManager: WebGPUTimingManager; //获取GPU执行时间
 
     useSPRIV: boolean = false;
 
@@ -122,11 +114,6 @@ export class WebGPURenderEngine extends EventDispatcher implements IRenderEngine
         if (navigator.gpu)
             WebGPURenderEngine._instance = this;
         else console.error('WebGPU is not supported by your browser');
-
-        this.gpuBufferMgr = new WebGPUBufferManager(this, WebGPUGlobal.useBigBuffer);
-
-        this._initStatisticsInfo();
-        this.globalId = WebGPUGlobal.getId(this);
         this.shaderCompiler = new WebGPUShaderCompiler();
     }
 
@@ -201,8 +188,6 @@ export class WebGPURenderEngine extends EventDispatcher implements IRenderEngine
         });
         this._device.addEventListener('uncapturederror', this._unCapturedErrorCall);
         this._device.lost.then(this._deviceLostCall);
-        if (WebGPUGlobal.useTimeQuery)
-            this.timingManager = new WebGPUTimingManager(device);
     }
 
     /**
@@ -379,41 +364,6 @@ export class WebGPURenderEngine extends EventDispatcher implements IRenderEngine
         return this._textureContext;
     }
 
-    private _initStatisticsInfo() {
-        for (let i = 0; i < GPUEngineStatisticsInfo.Count; i++)
-            this._GPUStatisticsInfo.set(i, 0);
-    }
-
-    /**
-     * @internal
-     * @param info 
-     * @param value 
-     */
-    _addStatisticsInfo(info: GPUEngineStatisticsInfo, value: number) {
-        this._enableStatistics && this._GPUStatisticsInfo.set(info, this._GPUStatisticsInfo.get(info) + value);
-    }
-
-    /**
-     * 清除
-     * @internal
-     * @param info 
-     */
-    clearStatisticsInfo() {
-        if (this._enableStatistics) {
-            for (let i = 0; i < GPUEngineStatisticsInfo.FrameClearCount; i++) {
-                this._GPUStatisticsInfo.set(i, 0);
-            }
-        }
-    }
-
-    /**
-     * @internal
-     * @param info 
-     */
-    getStatisticsInfo(info: GPUEngineStatisticsInfo): number {
-        return this._GPUStatisticsInfo.get(info);
-    }
-
     /**
      * 创建屏幕渲染目标
      */
@@ -446,20 +396,5 @@ export class WebGPURenderEngine extends EventDispatcher implements IRenderEngine
         this.event('endFrame');
         this._framePassCount = 0;
         WebGPUShaderData.endFrame();
-        if (WebGPUGlobal.useTimeQuery) {
-            this.timingManager.getGPUFrameTime().then(time => {
-                this._timingCount++;
-                this._timingQuerySum += time;
-                if (this._timingCount === 1)
-                    this._timingQueryStart = Laya.timer.currTimer;
-                if (this._timingCount >= 1 && Laya.timer.currTimer - this._timingQueryStart > 1000) {
-                    //每秒打印一次GPU帧时间消耗
-                    this._timingAverage = ((this._timingQuerySum / this._timingCount) * 1000 | 0) / 1000;
-                    //console.log('gpuFrameTimeCost = ' + this._timingAverage + 'ms, ' + this.timingManager.groupNum + 'submits');
-                    this._timingCount = 0;
-                    this._timingQuerySum = 0;
-                }
-            });
-        }
     }
 }

@@ -1,7 +1,8 @@
+import { LayaGL } from "../../../layagl/LayaGL";
+import { StatisticsElement } from "../../../layagl/StatisticsContext";
 import { RenderTargetFormat } from "../../../RenderEngine/RenderEnum/RenderTargetFormat";
 import { InternalRenderTarget } from "../../DriverDesign/RenderDevice/InternalRenderTarget";
 import { WebGPUInternalTex } from "./WebGPUInternalTex";
-import { WebGPUGlobal } from "./WebGPUStatis/WebGPUGlobal";
 
 export class WebGPUInternalRT implements InternalRenderTarget {
     private static _formatCounter: Map<string, number> = new Map();
@@ -37,6 +38,7 @@ export class WebGPUInternalRT implements InternalRenderTarget {
         if (samples > 1)
             this._texturesResolve = [];
         this._colorStates = [];
+        LayaGL.statAgent.recordCountData(StatisticsElement.C_RenderTexture, 1);
     }
 
     /**
@@ -74,8 +76,6 @@ export class WebGPUInternalRT implements InternalRenderTarget {
     }
 
     dispose(): void {
-        WebGPUGlobal.releaseId(this);
-
         if (this._textures) {
             for (let i = this._textures.length - 1; i > -1; i--)
                 this._textures[i].dispose();
@@ -90,5 +90,6 @@ export class WebGPUInternalRT implements InternalRenderTarget {
             this._depthTexture.dispose();
             this._depthTexture = null;
         }
+        LayaGL.statAgent.recordCountData(StatisticsElement.C_RenderTexture, -1);
     }
 }

@@ -27,12 +27,10 @@ export class WebGPUForwardAddClusterRP extends ForwardAddClusterRP {
         context.pipelineMode = this.pipelineMode;
         context.setRenderTarget(this.destTarget, this.clearFlag);
         context.setClearData(this.clearFlag, this.clearColor, 1, 0);
-        // (context as WebGPURenderContext3D).clearRenderTarget();
 
         RenderPassUtil.renderCmd(this.beforeForwardCmds, context);
         RenderPassUtil.recoverRenderContext3D(context, this.destTarget);
 
-        // this.clearFlag = RenderClearFlag.Depth | RenderClearFlag.Stencil;
 
         context.setClearData(this.clearFlag, this.clearColor, 1, 0);
         this._opaqueList.renderQueue(context);

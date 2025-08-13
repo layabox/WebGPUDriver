@@ -1,7 +1,7 @@
-import { GPUEngineStatisticsInfo } from "../../../RenderEngine/RenderEnum/RenderStatInfo";
+import { LayaGL } from "../../../layagl/LayaGL";
+import { StatisticsElement } from "../../../layagl/StatisticsContext";
 import { roundUp } from "../../DriverDesign/RenderDevice/UniformBufferManager/UniformBufferManager";
 import { WebGPURenderEngine } from "./WebGPURenderEngine";
-import { WebGPUGlobal } from "./WebGPUStatis/WebGPUGlobal";
 
 export class WebGPUBuffer {
     _source: GPUBuffer;
@@ -11,20 +11,47 @@ export class WebGPUBuffer {
     private _isCreate: boolean = false;
     private _mappedAtCreation = false;
 
+    private _statistics_M_Buffer: StatisticsElement;
+    private _statistics_RC_Buffer: StatisticsElement;
+    private _statistics_BufferUpload: StatisticsElement;
+    private _isIndirectDraw: boolean;
+    private _isStorageBuffer: boolean;
+
     globalId: number;
 
     constructor(usage: GPUBufferUsageFlags, byteSize: number = 0, mappedAtCreation: boolean = false) {
         this._size = roundUp(byteSize, 4);
         this._usage = usage;
         this._mappedAtCreation = mappedAtCreation;
-        this.globalId = WebGPUGlobal.getId(this);
         if (this._size > 0)
             this._create();
+        if (usage & GPUBufferUsage.STORAGE) {
+            this._isStorageBuffer = true;
+        }
+
+        if (usage & GPUBufferUsage.INDIRECT) {
+            this._isIndirectDraw = true;
+        }
+        if (usage & GPUBufferUsage.INDEX) {
+            this._statistics_M_Buffer = StatisticsElement.M_IndexBuffer;
+            this._statistics_RC_Buffer = StatisticsElement.C_IndexBuffer;
+            this._statistics_BufferUpload = StatisticsElement.CT_GeometryBufferUploadCount;
+        } else if (usage & GPUBufferUsage.UNIFORM) {
+            this._statistics_M_Buffer = StatisticsElement.M_UBOBuffer;
+            this._statistics_RC_Buffer = StatisticsElement.C_UBOBuffer;
+            this._statistics_BufferUpload = StatisticsElement.CT_UBOBufferUploadCount;
+        } else if (usage & GPUBufferUsage.VERTEX) {
+            this._statistics_M_Buffer = StatisticsElement.M_VertexBuffer;
+            this._statistics_RC_Buffer = StatisticsElement.C_VertexBuffer;
+            this._statistics_BufferUpload = StatisticsElement.CT_GeometryBufferUploadCount;
+        }
+
     }
 
     private _memorychange(bytelength: number) {
-        WebGPURenderEngine._instance._addStatisticsInfo(GPUEngineStatisticsInfo.M_GPUMemory, bytelength);
-        WebGPURenderEngine._instance._addStatisticsInfo(GPUEngineStatisticsInfo.M_GPUBuffer, bytelength);
+        LayaGL.statAgent.recordMemoryData(StatisticsElement.M_GPUMemory, bytelength);
+        LayaGL.statAgent.recordMemoryData(StatisticsElement.M_GPUBuffer, bytelength);
+        LayaGL.statAgent.recordMemoryData(this._statistics_M_Buffer, bytelength);
     }
 
     /**
@@ -46,8 +73,9 @@ export class WebGPUBuffer {
             mappedAtCreation: this._mappedAtCreation
         });
         this._isCreate = true;
-        WebGPUGlobal.action(this, 'allocMemory | buffer', this._size);
         this._memorychange(this._size);
+        LayaGL.statAgent.recordCountData(StatisticsElement.C_GPUBuffer, 1);
+        LayaGL.statAgent.recordCountData(this._statistics_RC_Buffer, 1);
     }
 
     setData(srcData: ArrayBuffer | ArrayBufferView, srcOffset: number) {
@@ -86,6 +114,11 @@ export class WebGPUBuffer {
                 WebGPURenderEngine._instance.getDevice().queue.writeBuffer(this._source, 0, srcData, offset, size);
             }
         }
+        LayaGL.statAgent.recordCTData(StatisticsElement.CT_BufferUploadCount, 1);
+        LayaGL.statAgent.recordCTData(this._statistics_BufferUpload, 1);
+        if (this._statistics_BufferUpload == StatisticsElement.CT_UBOBufferUploadCount) {
+            LayaGL.statAgent.recordCTData(StatisticsElement.CT_UBOBufferUploadMemory, size / 1048576);
+        }
     }
 
     setDataEx(srcData: ArrayBuffer | ArrayBufferView, srcOffset: number, byteLength: number, dstOffset: number = 0) {
@@ -120,6 +153,8 @@ export class WebGPUBuffer {
                 this._source.unmap();
             } else WebGPURenderEngine._instance.getDevice().queue.writeBuffer(this._source, dstOffset, srcData, offset, size);
         }
+        LayaGL.statAgent.recordCTData(StatisticsElement.CT_BufferUploadCount, 1);
+        LayaGL.statAgent.recordCTData(this._statistics_BufferUpload, 1);
     }
 
     private copyArrayBuffer(source: ArrayBuffer, destination: ArrayBuffer,
@@ -134,10 +169,7 @@ export class WebGPUBuffer {
     }
 
     readDataFromBuffer(dest: ArrayBuffer, destOffset: number, srcOffset: number, byteLength: number): Promise<void> {
-        //TODO
-        //mapAsync
-        //getMappedRange
-        //gpuBuffer.unmap();
+
         return new Promise((resolve, reject) => {
             //映射 GPUBuffer 以供读取
             this._source.mapAsync(GPUMapMode.READ)
@@ -178,11 +210,12 @@ export class WebGPUBuffer {
             this._source = null;
             this._memorychange(-this._size);
             this._size = 0;
+            LayaGL.statAgent.recordCountData(StatisticsElement.C_GPUBuffer, -1);
+            LayaGL.statAgent.recordCountData(this._statistics_RC_Buffer, -1);
         }
     }
 
     release() {
         this._releaseResource();
-        WebGPUGlobal.releaseId(this);
     }
 }

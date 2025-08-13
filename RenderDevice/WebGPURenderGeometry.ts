@@ -1,7 +1,8 @@
+import { LayaGL } from "../../../layagl/LayaGL";
+import { StatisticsElement } from "../../../layagl/StatisticsContext";
 import { DrawType } from "../../../RenderEngine/RenderEnum/DrawType";
 import { IndexFormat } from "../../../RenderEngine/RenderEnum/IndexFormat";
 import { MeshTopology } from "../../../RenderEngine/RenderEnum/RenderPologyMode";
-import { GPUEngineStatisticsInfo } from "../../../RenderEngine/RenderEnum/RenderStatInfo";
 import { FastSinglelist } from "../../../utils/SingletonList";
 import { IRenderGeometryElement } from "../../DriverDesign/RenderDevice/IRenderGeometryElement";
 import { WebGPUDeviceBuffer } from "./compute/WebGPUStorageBuffer";
@@ -60,17 +61,17 @@ export class WebGPURenderGeometry implements IRenderGeometryElement {
     _drawElementInfo: WebGPUDrawElementInfo[];
 
     /**@internal */
-    _drawElementInfo0:WebGPUDrawElementInfo;    //单个_drawElementInfo的优化
+    _drawElementInfo0: WebGPUDrawElementInfo;    //单个_drawElementInfo的优化
 
     /**@internal */
     _drawIndirectInfo: WebGPUDrawIndirectInfo[];
 
     private _drawType: DrawType;
-    set drawType(v:DrawType){
+    set drawType(v: DrawType) {
         this._drawType = v;
     }
 
-    get drawType(){
+    get drawType() {
         return this._drawType;
     }
 
@@ -192,9 +193,9 @@ export class WebGPURenderGeometry implements IRenderGeometryElement {
             elementStart: offset,
             elementCount: count
         });
-        if(this._drawElementInfo.length==1){
+        if (this._drawElementInfo.length == 1) {
             this._drawElementInfo0 = this._drawElementInfo[0];
-        }else{
+        } else {
             this._drawElementInfo0 = null;
         }
     }
@@ -233,7 +234,7 @@ export class WebGPURenderGeometry implements IRenderGeometryElement {
     }
 
 
-    applyToEncoder(encoder:IGPURenderEncoder){
+    applyToEncoder(encoder: IGPURenderEncoder) {
         const bufferState = this.bufferState;
         const drawType = this.drawType;
 
@@ -243,13 +244,13 @@ export class WebGPURenderGeometry implements IRenderGeometryElement {
 
         let vb0 = bufferState.vb0;
         let enc = encoder;
-        if(vb0){
+        if (vb0) {
             let vb = vb0.source;
             enc.setVertexBuffer(0, vb._source, 0, vb._size)
-        }else{
+        } else {
             const vertexBuffers = bufferState._vertexBuffers;
             let vbCnt = vertexBuffers.length;
-            for(let i=0; i<vbCnt; i++){
+            for (let i = 0; i < vbCnt; i++) {
                 let vb = vertexBuffers[i].source;
                 enc.setVertexBuffer(i, vb._source, 0, vb._size)
             }
@@ -261,7 +262,7 @@ export class WebGPURenderGeometry implements IRenderGeometryElement {
 
         //绘制的三角形数量
         let triangles = 0;
-
+        let drawCount = 0;
         //根据不同的数据类型绘制
         let count = 0, start = 0;
         switch (drawType) {
@@ -274,16 +275,18 @@ export class WebGPURenderGeometry implements IRenderGeometryElement {
                         triangles += count - 2;
                         enc.draw(count, 1, start, 0);
                     }
+                    drawCount = this._drawArrayInfo.length
                 }
                 break;
             case DrawType.DrawElement:
                 {
                     let info0 = this._drawElementInfo0;
-                    if(info0){
+                    if (info0) {
                         count = info0.elementCount;
                         enc.drawIndexed(count, 1, info0.elementStart / indexByte, 0);
                         triangles += count / 3;
-                    }else{
+                        drawCount = 1;
+                    } else {
                         let _drawElementInfo = this._drawElementInfo;
                         for (let i = _drawElementInfo.length - 1; i > -1; i--) {
                             let info = _drawElementInfo[i];
@@ -291,6 +294,7 @@ export class WebGPURenderGeometry implements IRenderGeometryElement {
                             enc.drawIndexed(count, 1, info.elementStart / indexByte, 0);
                             triangles += count / 3;
                         }
+                        drawCount = _drawElementInfo.length;
                     }
                 }
                 break;
@@ -304,8 +308,9 @@ export class WebGPURenderGeometry implements IRenderGeometryElement {
                         start = info.start;
                         triangles += (count - 2) * instanceCount;
                         enc.draw(count, instanceCount, start, 0);
-                        WebGPURenderEngine._instance._addStatisticsInfo(GPUEngineStatisticsInfo.C_Instancing_DrawCallCount, 1);
                     }
+                    LayaGL.statAgent.recordCTData(StatisticsElement.CT_Instancing_DrawCallCount, _drawArrayInfo.length);
+                    drawCount = _drawArrayInfo.length;
                 }
                 break;
             case DrawType.DrawElementInstance:
@@ -317,8 +322,9 @@ export class WebGPURenderGeometry implements IRenderGeometryElement {
                         start = _drawElementInfo[i].elementStart;
                         triangles += count / 3 * instanceCount;
                         enc.drawIndexed(count, instanceCount, start / indexByte, 0);
-                        WebGPURenderEngine._instance._addStatisticsInfo(GPUEngineStatisticsInfo.C_Instancing_DrawCallCount, 1);
                     }
+                    drawCount = _drawElementInfo.length;
+                    LayaGL.statAgent.recordCTData(StatisticsElement.CT_Instancing_DrawCallCount, _drawElementInfo.length);
                 }
                 break;
             case DrawType.DrawArrayIndirect:
@@ -327,7 +333,8 @@ export class WebGPURenderGeometry implements IRenderGeometryElement {
                     for (let i = _drawIndirectInfo.length - 1; i > -1; i--) {
                         enc.drawIndirect(_drawIndirectInfo[i].buffer.getNativeBuffer()._source, _drawIndirectInfo[i].offset);
                     }
-                    WebGPURenderEngine._instance._addStatisticsInfo(GPUEngineStatisticsInfo.C_Instancing_DrawCallCount, _drawIndirectInfo.length);
+                    LayaGL.statAgent.recordCTData(StatisticsElement.CT_IndirectDrawCall, _drawIndirectInfo.length);
+                    drawCount = _drawIndirectInfo.length;
                 }
                 break;
             case DrawType.DrawElementIndirect:
@@ -336,15 +343,16 @@ export class WebGPURenderGeometry implements IRenderGeometryElement {
                     for (let i = _drawIndirectInfo.length - 1; i > -1; i--) {
                         enc.drawIndexedIndirect(_drawIndirectInfo[i].buffer.getNativeBuffer()._source, _drawIndirectInfo[i].offset);
                     }
-                    WebGPURenderEngine._instance._addStatisticsInfo(GPUEngineStatisticsInfo.C_Instancing_DrawCallCount, _drawIndirectInfo.length);
+                    LayaGL.statAgent.recordCTData(StatisticsElement.CT_IndirectDrawCall, _drawIndirectInfo.length);
+                    drawCount = _drawIndirectInfo.length;
                 }
                 break;
         }
-        WebGPURenderEngine._instance._addStatisticsInfo(GPUEngineStatisticsInfo.C_TriangleCount, triangles);
+        LayaGL.statAgent.recordCTData(StatisticsElement.CT_Triangle, triangles);
+        LayaGL.statAgent.recordCTData(StatisticsElement.CT_DrawCall, drawCount);
         return triangles;
     }
 
     destroy(): void {
-        WebGPUGlobal.releaseId(this);
     }
 }

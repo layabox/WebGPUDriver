@@ -15,7 +15,6 @@ import { doPremultiplyAlpha } from "./Utils/PreMultiplyAlpha";
 import { WebGPUInternalRT } from "./WebGPUInternalRT";
 import { WebGPUInternalTex } from "./WebGPUInternalTex";
 import { WebGPURenderEngine } from "./WebGPURenderEngine";
-import { WebGPUGlobal } from "./WebGPUStatis/WebGPUGlobal";
 
 const WebGPUCubeMap = [4, 5, 0, 1, 2, 3];
 
@@ -178,8 +177,6 @@ export class WebGPUTextureContext implements ITextureContext {
         internalTex.resource = gpuTexture;
         internalTex._webGPUFormat = gpuTextureFormat;
         internalTex.gpuMemory = (width * height * depth * pixelByteSize * (generateMipmap ? 1.33333 : 1)) | 0;
-        WebGPUGlobal.action(internalTex, 'allocMemory | texture', internalTex.gpuMemory);
-
         return internalTex;
     }
     async setTexture3DImageData(texture: InternalTexture, source: HTMLImageElement[] | HTMLCanvasElement[] | ImageBitmap[], depth: number, premultiplyAlpha: boolean, invertY: boolean) {
@@ -664,7 +661,6 @@ export class WebGPUTextureContext implements ITextureContext {
         internalTex.resource = gpuTexture;
         internalTex._webGPUFormat = gpuTextureFormat;
         internalTex.gpuMemory = (width * height * pixelByteSize * (generateMipmap ? 1.33333 : 1)) | 0;
-        WebGPUGlobal.action(internalTex, 'allocMemory | texture', internalTex.gpuMemory);
 
         return internalTex;
     }
@@ -1427,7 +1423,6 @@ export class WebGPUTextureContext implements ITextureContext {
         internalRT._textures[0]._webGPUFormat = gpuColorFormat;
         internalRT._textures[0].statisAsRenderTexture();
         internalRT._textures[0].gpuMemory = (width * height * multiSamples * pixelByteSize * (generateMipmap ? 1.33333 : 1)) | 0;
-        WebGPUGlobal.action(internalRT._textures[0], 'allocMemory | texture', internalRT._textures[0].gpuMemory);
         if (multiSamples > 1) {
             const gpuColorDescriptor = this._getGPUTextureDescriptor(TextureDimension.Tex2D, width, height, gpuColorFormat, 1, generateMipmap, 1, false);
             gpuColorDescriptor.usage = GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST;
@@ -1438,7 +1433,6 @@ export class WebGPUTextureContext implements ITextureContext {
             internalRT._texturesResolve[0]._webGPUFormat = gpuColorFormat;
             internalRT._texturesResolve[0].statisAsRenderTexture();
             internalRT._texturesResolve[0].gpuMemory = (width * height * pixelByteSize * (generateMipmap ? 1.33333 : 1)) | 0;
-            WebGPUGlobal.action(internalRT._texturesResolve[0], 'allocMemory | texture', internalRT._texturesResolve[0].gpuMemory);
         }
 
         // if (colorFormat === RenderTargetFormat.DEPTH_16
@@ -1459,7 +1453,6 @@ export class WebGPUTextureContext implements ITextureContext {
             internalRT._depthTexture._webGPUFormat = gpuDepthFormat;
             internalRT._depthTexture.statisAsRenderTexture();
             internalRT._depthTexture.gpuMemory = width * height * multiSamples * pixelByteSize;
-            WebGPUGlobal.action(internalRT._depthTexture, 'allocMemory | texture_depth', internalRT._depthTexture.gpuMemory);
         }
         internalRT._getCacheInfo();
         return internalRT;
