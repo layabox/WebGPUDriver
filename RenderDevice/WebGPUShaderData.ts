@@ -886,10 +886,10 @@ export class WebGPUShaderData extends ShaderData {
                     destData[k] = value;
                 } else if (value instanceof Vector2) {
                     let v2 = destData[k] || (destData[k] = new Vector2());
-                    value.cloneTo(<Vector2>v2);
+                    dest.setVector2(parseInt(k), value);
                 } else if (value instanceof Vector3) {
                     let v3 = destData[k] || (destData[k] = new Vector3());
-                    value.cloneTo(<Vector3>v3);
+                    dest.setVector3(parseInt(k), value);
                 } else if (value instanceof Vector4) {
                     let color = this.getColor(parseInt(k));
                     if (color) {
@@ -897,16 +897,16 @@ export class WebGPUShaderData extends ShaderData {
                         dest.setColor(parseInt(k), clonecolor);
                     } else {
                         let v4 = destData[k] || (destData[k] = new Vector4());
-                        value.cloneTo(<Vector4>v4);
+                        dest.setVector(parseInt(k), value);
                     }
                 }
                 else if (value instanceof Matrix3x3) {
                     let mat = destData[k] || (destData[k] = new Matrix3x3());
-                    value.cloneTo(<Matrix3x3>mat);
+                    dest.setMatrix3x3(parseInt(k), value);
                 }
                 else if (value instanceof Matrix4x4) {
                     let mat = destData[k] || (destData[k] = new Matrix4x4());
-                    value.cloneTo(<Matrix4x4>mat);
+                    dest.setMatrix4x4(parseInt(k), value);
                 } else if (value instanceof Resource) {
                     destData[k] = value;
                     value._addReference();
