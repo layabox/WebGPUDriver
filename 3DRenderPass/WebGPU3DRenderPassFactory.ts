@@ -1,6 +1,7 @@
 import { Laya } from "../../../../Laya";
 import { Laya3DRender } from "../../../d3/RenderObjs/Laya3DRender";
 import { LayaGL } from "../../../layagl/LayaGL";
+import { DefaultStaticsContext } from "../../../layagl/StatisticsContext";
 import { IInstanceRenderBatch, IRender3DProcess, IRenderContext3D, IRenderElement3D, ISkinRenderElement3D } from "../../DriverDesign/3DRenderPass/I3DRenderPass";
 import { I3DRenderPassFactory } from "../../DriverDesign/3DRenderPass/I3DRenderPassFactory";
 import { BlitQuadCMDData, DrawElementCMDData, DrawNodeCMDData, SetRenderTargetCMD, SetViewportCMD } from "../../DriverDesign/3DRenderPass/IRender3DCMD";
@@ -83,7 +84,10 @@ export class WebGPU3DRenderPassFactory implements I3DRenderPassFactory {
 
 Laya.addBeforeInitCallback(() => {
     if (!Laya3DRender.Render3DPassFactory)
+    {
         Laya3DRender.Render3DPassFactory = new WebGPU3DRenderPassFactory();
+        LayaGL.statAgent = new DefaultStaticsContext();
+    }
 });
 
 Laya.addAfterInitCallback(() => {

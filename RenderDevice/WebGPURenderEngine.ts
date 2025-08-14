@@ -15,6 +15,7 @@ import { WebGPUCapable } from "./WebGPUCapable";
 import { WebGPUInternalRT } from "./WebGPUInternalRT";
 import { WebGPUPipelineCache } from "./WebGPUPipelineCache";
 import { WebGPUShaderData } from "./WebGPUShaderData";
+import { WebGPUGlobal } from "./WebGPUStatis/WebGPUGlobal";
 import { WebGPUTextureContext, WebGPUTextureFormat } from "./WebGPUTextureContext";
 import { WebGPUBufferManager } from "./WebGPUUniform/WebGPUBufferManager";
 
@@ -114,6 +115,9 @@ export class WebGPURenderEngine extends EventDispatcher implements IRenderEngine
         if (navigator.gpu)
             WebGPURenderEngine._instance = this;
         else console.error('WebGPU is not supported by your browser');
+
+        this.gpuBufferMgr = new WebGPUBufferManager(this, true);
+
         this.shaderCompiler = new WebGPUShaderCompiler();
     }
 
