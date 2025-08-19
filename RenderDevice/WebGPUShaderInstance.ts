@@ -1,7 +1,7 @@
 import { ShaderPass } from "../../../RenderEngine/RenderShader/ShaderPass";
 import { ShaderProcessInfo } from "../../../webgl/utils/ShaderCompileDefineBase";
 import { IShaderInstance } from "../../DriverDesign/RenderDevice/IShaderInstance";
-import { WebGPURenderEngine } from "./WebGPURenderEngine";
+import { WebGPUConfig, WebGPURenderEngine } from "./WebGPURenderEngine";
 import { WebGPUGlobal } from "./WebGPUStatis/WebGPUGlobal";
 import { NotImplementedError } from "../../../utils/Error";
 import { WebGPUBindGroupHelper, WebGPUBindingInfoType, WebGPUUniformPropertyBindingInfo } from "./WebGPUBindGroupHelper";
@@ -162,7 +162,7 @@ export class WebGPUShaderInstance implements IShaderInstance {
             }
             let vertexSpirv = new Uint8Array(vertexSpvRes.spirv.buffer, vertexSpvRes.spirv.byteOffset, vertexSpvRes.spirv.byteLength);
 
-            let vertexWgsl = engine.shaderCompiler.naga.spirv_to_wgsl(vertexSpirv, false);
+
 
             let fragmentSpvRes = engine.shaderCompiler.glslang.glsl450_to_spirv(glslObj.fragment, "fragment");
 
@@ -178,9 +178,14 @@ export class WebGPUShaderInstance implements IShaderInstance {
             }
             let fragmentSpv = new Uint8Array(fragmentSpvRes.spirv.buffer, fragmentSpvRes.spirv.byteOffset, fragmentSpvRes.spirv.byteLength);
 
-            let fragmentWgsl = engine.shaderCompiler.naga.spirv_to_wgsl(fragmentSpv, false);
+            if (!WebGPURenderEngine._instance.useSPRIV) {
+                let vertexWgsl = engine.shaderCompiler.naga.spirv_to_wgsl(vertexSpirv, false);
+                this._vsShader = device.createShaderModule({ label: this.name, code: vertexWgsl });
+            } else {
+                this._vsShader = device.createShaderModule({ label: this.name, spv: vertexSpirv.buffer } as any);
+            }
 
-            this._vsShader = device.createShaderModule({ label: this.name, code: vertexWgsl });
+
             this._vsShader.getCompilationInfo().then(info => {
                 if (info.messages.length > 0) {
                     let subShader = this._shaderPass._owner;
@@ -195,7 +200,14 @@ export class WebGPUShaderInstance implements IShaderInstance {
                     console.groupEnd();
                 }
             });
-            this._fsShader = device.createShaderModule({ label: this.name, code: fragmentWgsl });
+
+            if (!WebGPURenderEngine._instance.useSPRIV) {
+                let fragmentWgsl = engine.shaderCompiler.naga.spirv_to_wgsl(fragmentSpv, false);
+                this._fsShader = device.createShaderModule({ label: this.name, code: fragmentWgsl });
+            } else {
+                this._fsShader = device.createShaderModule({ label: this.name, spv: fragmentSpv.buffer } as any);
+            }
+
             this._fsShader.getCompilationInfo().then(info => {
                 if (info.messages.length > 0) {
                     let subShader = this._shaderPass._owner;
