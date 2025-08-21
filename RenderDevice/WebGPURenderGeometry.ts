@@ -1,5 +1,5 @@
 import { LayaGL } from "../../../layagl/LayaGL";
-import { StatisticsElement } from "../../../layagl/StatisticsContext";
+import { StatElement } from "../../../layagl/StatisticsContext";
 import { DrawType } from "../../../RenderEngine/RenderEnum/DrawType";
 import { IndexFormat } from "../../../RenderEngine/RenderEnum/IndexFormat";
 import { MeshTopology } from "../../../RenderEngine/RenderEnum/RenderPologyMode";
@@ -7,9 +7,7 @@ import { FastSinglelist } from "../../../utils/SingletonList";
 import { IRenderGeometryElement } from "../../DriverDesign/RenderDevice/IRenderGeometryElement";
 import { WebGPUDeviceBuffer } from "./compute/WebGPUStorageBuffer";
 import { WebGPUBufferState } from "./WebGPUBufferState";
-import { IGPURenderEncoder, WebGPURenderEncoder } from "./WebGPURenderCommandEncoder";
-import { WebGPURenderEngine } from "./WebGPURenderEngine";
-import { WebGPUGlobal } from "./WebGPUStatis/WebGPUGlobal";
+import { IGPURenderEncoder } from "./WebGPURenderCommandEncoder";
 
 export enum WebGPUPrimitiveTopology {
     point_list = "point-list",
@@ -309,7 +307,7 @@ export class WebGPURenderGeometry implements IRenderGeometryElement {
                         triangles += (count - 2) * instanceCount;
                         enc.draw(count, instanceCount, start, 0);
                     }
-                    LayaGL.statAgent.recordCTData(StatisticsElement.CT_Instancing_DrawCallCount, _drawArrayInfo.length);
+                    LayaGL.statAgent.recordCTData(StatElement.CT_Instancing_DrawCall, _drawArrayInfo.length);
                     drawCount = _drawArrayInfo.length;
                 }
                 break;
@@ -324,7 +322,7 @@ export class WebGPURenderGeometry implements IRenderGeometryElement {
                         enc.drawIndexed(count, instanceCount, start / indexByte, 0);
                     }
                     drawCount = _drawElementInfo.length;
-                    LayaGL.statAgent.recordCTData(StatisticsElement.CT_Instancing_DrawCallCount, _drawElementInfo.length);
+                    LayaGL.statAgent.recordCTData(StatElement.CT_Instancing_DrawCall, _drawElementInfo.length);
                 }
                 break;
             case DrawType.DrawArrayIndirect:
@@ -333,7 +331,7 @@ export class WebGPURenderGeometry implements IRenderGeometryElement {
                     for (let i = _drawIndirectInfo.length - 1; i > -1; i--) {
                         enc.drawIndirect(_drawIndirectInfo[i].buffer.getNativeBuffer()._source, _drawIndirectInfo[i].offset);
                     }
-                    LayaGL.statAgent.recordCTData(StatisticsElement.CT_IndirectDrawCall, _drawIndirectInfo.length);
+                    LayaGL.statAgent.recordCTData(StatElement.CT_IndirectDrawCall, _drawIndirectInfo.length);
                     drawCount = _drawIndirectInfo.length;
                 }
                 break;
@@ -343,13 +341,13 @@ export class WebGPURenderGeometry implements IRenderGeometryElement {
                     for (let i = _drawIndirectInfo.length - 1; i > -1; i--) {
                         enc.drawIndexedIndirect(_drawIndirectInfo[i].buffer.getNativeBuffer()._source, _drawIndirectInfo[i].offset);
                     }
-                    LayaGL.statAgent.recordCTData(StatisticsElement.CT_IndirectDrawCall, _drawIndirectInfo.length);
+                    LayaGL.statAgent.recordCTData(StatElement.CT_IndirectDrawCall, _drawIndirectInfo.length);
                     drawCount = _drawIndirectInfo.length;
                 }
                 break;
         }
-        LayaGL.statAgent.recordCTData(StatisticsElement.CT_Triangle, triangles);
-        LayaGL.statAgent.recordCTData(StatisticsElement.CT_DrawCall, drawCount);
+        LayaGL.statAgent.recordCTData(StatElement.CT_Triangle, triangles);
+        LayaGL.statAgent.recordCTData(StatElement.CT_DrawCall, drawCount);
         return triangles;
     }
 

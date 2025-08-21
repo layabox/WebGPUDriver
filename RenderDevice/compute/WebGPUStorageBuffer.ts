@@ -1,5 +1,5 @@
 import { LayaGL } from '../../../../layagl/LayaGL';
-import { StatisticsElement } from '../../../../layagl/StatisticsContext';
+import { StatElement } from '../../../../layagl/StatisticsContext';
 import { IGPUBuffer } from '../../../DriverDesign/RenderDevice/ComputeShader/IComputeContext';
 import { EDeviceBufferUsage, IDeviceBuffer } from '../../../DriverDesign/RenderDevice/IDeviceBuffer';
 import { WebGPUBuffer } from '../WebGPUBuffer';
@@ -32,7 +32,7 @@ export class WebGPUDeviceBuffer implements IDeviceBuffer, IGPUBuffer {
         usage |= (type & EDeviceBufferUsage.INDIRECT) ? GPUBufferUsage.INDIRECT : 0;
         this._buffer = new WebGPUBuffer(usage);
 
-        LayaGL.statAgent.recordCountData(StatisticsElement.C_DeviceBuffer, 1);
+        LayaGL.statAgent.recordCountData(StatElement.C_DeviceBuffer, 1);
     }
 
     private _reSetBindGroupEntry() {
@@ -78,7 +78,7 @@ export class WebGPUDeviceBuffer implements IDeviceBuffer, IGPUBuffer {
 
     setDataLength(byteLength: number): void {
         if (byteLength != this._buffer._size) {
-            LayaGL.statAgent.recordMemoryData(StatisticsElement.M_DeviceBuffer, byteLength - this._buffer._size);
+            LayaGL.statAgent.recordMemoryData(StatElement.M_DeviceBuffer, byteLength - this._buffer._size);
             this._buffer.setDataLength(byteLength);
             this._reSetBindGroupEntry();
         }
@@ -111,7 +111,7 @@ export class WebGPUDeviceBuffer implements IDeviceBuffer, IGPUBuffer {
         if (this._buffer) {
             this._buffer.release();
             this._buffer = null;
-            LayaGL.statAgent.recordCountData(StatisticsElement.C_DeviceBuffer, -1);
+            LayaGL.statAgent.recordCountData(StatElement.C_DeviceBuffer, -1);
         }
         this._cacheShaderData = null;
         this._destroyed = true;

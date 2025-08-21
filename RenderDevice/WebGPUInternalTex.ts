@@ -1,5 +1,5 @@
 import { LayaGL } from "../../../layagl/LayaGL";
-import { StatisticsElement } from "../../../layagl/StatisticsContext";
+import { StatElement } from "../../../layagl/StatisticsContext";
 import { FilterMode } from "../../../RenderEngine/RenderEnum/FilterMode";
 import { RenderCapable } from "../../../RenderEngine/RenderEnum/RenderCapable";
 import { RenderTargetFormat } from "../../../RenderEngine/RenderEnum/RenderTargetFormat";
@@ -21,7 +21,7 @@ export class WebGPUInternalTex implements InternalTexture {
     public set resource(value: GPUTexture) {
         if (!this._resource) {
             LayaGL.statAgent.recordCountData(this._statistics_RC_TextureX, 1);
-            LayaGL.statAgent.recordCountData(StatisticsElement.C_ALLTexture, 1);
+            LayaGL.statAgent.recordCountData(StatElement.C_AllTexture, 1);
         }
 
         this._resource = value;
@@ -47,9 +47,9 @@ export class WebGPUInternalTex implements InternalTexture {
     _webGPUFormat: WebGPUTextureFormat;
 
     private _engine: WebGPURenderEngine;
-    private _statistics_M_TextureX: StatisticsElement; //分类
-    private _statistics_M_TextureA: StatisticsElement; //不分类
-    private _statistics_RC_TextureX: StatisticsElement;
+    private _statistics_M_TextureX: StatElement; //分类
+    private _statistics_M_TextureA: StatElement; //不分类
+    private _statistics_RC_TextureX: StatElement;
 
     globalId: number;
     objectName: string = 'WebGPUInternalTex';
@@ -218,20 +218,20 @@ export class WebGPUInternalTex implements InternalTexture {
 
         switch (dimension) {
             case TextureDimension.Tex2D:
-                this._statistics_M_TextureX = StatisticsElement.M_Texture2D;
-                this._statistics_RC_TextureX = StatisticsElement.C_Texture2D;
+                this._statistics_M_TextureX = StatElement.M_Texture2D;
+                this._statistics_RC_TextureX = StatElement.C_Texture2D;
                 break;
             case TextureDimension.Tex3D:
-                this._statistics_M_TextureX = StatisticsElement.M_Texture3D;
-                this._statistics_RC_TextureX = StatisticsElement.C_Texture3D;
+                this._statistics_M_TextureX = StatElement.M_Texture3D;
+                this._statistics_RC_TextureX = StatElement.C_Texture3D;
                 break;
             case TextureDimension.Cube:
-                this._statistics_M_TextureX = StatisticsElement.M_TextureCube;
-                this._statistics_RC_TextureX = StatisticsElement.C_TextureCube;
+                this._statistics_M_TextureX = StatElement.M_TextureCube;
+                this._statistics_RC_TextureX = StatElement.C_TextureCube;
                 break;
             case TextureDimension.Texture2DArray:
-                this._statistics_M_TextureX = StatisticsElement.M_Texture2DArray;
-                this._statistics_RC_TextureX = StatisticsElement.C_Texture2DArray;
+                this._statistics_M_TextureX = StatElement.M_Texture2DArray;
+                this._statistics_RC_TextureX = StatElement.C_Texture2DArray;
                 break;
         }
         // this._statistics_M_TextureA = StatisticsElement.M_ALLTexture;
@@ -308,7 +308,7 @@ export class WebGPUInternalTex implements InternalTexture {
     }
 
     statisAsRenderTexture() {
-        this._statistics_M_TextureA = StatisticsElement.M_RenderTexture;
+        this._statistics_M_TextureA = StatElement.M_RenderTexture;
     }
 
     _gpuView: GPUTextureView;
@@ -349,9 +349,9 @@ export class WebGPUInternalTex implements InternalTexture {
     }
 
     private _changeTexMemory(memory: number) {
-        LayaGL.statAgent.recordMemoryData(StatisticsElement.M_GPUMemory, -this._gpuMemory + memory);
-        LayaGL.statAgent.recordMemoryData(StatisticsElement.M_ALLTexture, -this._gpuMemory + memory);
-        if (this._statistics_M_TextureA == StatisticsElement.M_RenderTexture)
+        LayaGL.statAgent.recordMemoryData(StatElement.M_GPUMemory, -this._gpuMemory + memory);
+        LayaGL.statAgent.recordMemoryData(StatElement.M_AllTexture, -this._gpuMemory + memory);
+        if (this._statistics_M_TextureA == StatElement.M_RenderTexture)
             LayaGL.statAgent.recordMemoryData(this._statistics_M_TextureA, -this._gpuMemory + memory);
         LayaGL.statAgent.recordMemoryData(this._statistics_M_TextureX, -this._gpuMemory + memory);
     }
@@ -362,6 +362,6 @@ export class WebGPUInternalTex implements InternalTexture {
 
         this.resource.destroy(); //如果有报错，就需要采取延迟删除措施
         LayaGL.statAgent.recordCountData(this._statistics_RC_TextureX, -1);
-        LayaGL.statAgent.recordCountData(StatisticsElement.C_ALLTexture, -1);
+        LayaGL.statAgent.recordCountData(StatElement.C_AllTexture, -1);
     }
 }

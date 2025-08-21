@@ -10,7 +10,7 @@ import { Plane } from "../../../d3/math/Plane";
 import { ShadowCasterPass } from "../../../d3/shadowMap/ShadowCasterPass";
 import { ShadowCullInfo, ShadowSliceData } from "../../../d3/shadowMap/ShadowSliceData";
 import { LayaGL } from "../../../layagl/LayaGL";
-import { StatisticsElement } from "../../../layagl/StatisticsContext";
+import { StatElement } from "../../../layagl/StatisticsContext";
 import { Color } from "../../../maths/Color";
 import { MathUtils3D } from "../../../maths/MathUtils3D";
 import { Matrix4x4 } from "../../../maths/Matrix4x4";
@@ -198,7 +198,7 @@ export class WebGPUDirectLightShadowRP {
             shadowCullInfo.direction = this._lightForward;
             var time = Browser.now();
             RenderCullUtil.cullDirectLightShadow(shadowCullInfo, list, count, this._renderQueue, context);
-            LayaGL.statAgent.recordTimeData(StatisticsElement.T_CullShadow, Browser.now() - time);
+            LayaGL.statAgent.recordTimeData(StatElement.T_CullShadow, Browser.now() - time);
             let cameraDephtTex = context.cameraData.getTexture(DepthPass.DEPTHTEXTURE);
             sliceData.cameraShaderValue.setTexture(DepthPass.DEPTHTEXTURE, cameraDephtTex);
 
@@ -222,7 +222,7 @@ export class WebGPUDirectLightShadowRP {
             }
 
             this._renderQueue.renderQueue(context);
-            LayaGL.statAgent.recordCTData(StatisticsElement.CT_ShadowDrawCall, this._renderQueue.elements.length);
+            LayaGL.statAgent.recordCTData(StatElement.CT_ShadowDrawCall, this._renderQueue.elements.length);
             this._applyCasterPassCommandBuffer(context);
 
             context.setClearData(RenderClearFlag.Nothing, Color.BLACK, 1, 0);

@@ -1,5 +1,5 @@
 import { LayaGL } from "../../../layagl/LayaGL";
-import { StatisticsElement } from "../../../layagl/StatisticsContext";
+import { StatElement } from "../../../layagl/StatisticsContext";
 import { roundUp } from "../../DriverDesign/RenderDevice/UniformBufferManager/UniformBufferManager";
 import { WebGPURenderEngine } from "./WebGPURenderEngine";
 
@@ -11,9 +11,9 @@ export class WebGPUBuffer {
     private _isCreate: boolean = false;
     private _mappedAtCreation = false;
 
-    private _statistics_M_Buffer: StatisticsElement;
-    private _statistics_RC_Buffer: StatisticsElement;
-    private _statistics_BufferUpload: StatisticsElement;
+    private _statistics_M_Buffer: StatElement;
+    private _statistics_RC_Buffer: StatElement;
+    private _statistics_BufferUpload: StatElement;
     private _isIndirectDraw: boolean;
     private _isStorageBuffer: boolean;
 
@@ -33,24 +33,24 @@ export class WebGPUBuffer {
             this._isIndirectDraw = true;
         }
         if (usage & GPUBufferUsage.INDEX) {
-            this._statistics_M_Buffer = StatisticsElement.M_IndexBuffer;
-            this._statistics_RC_Buffer = StatisticsElement.C_IndexBuffer;
-            this._statistics_BufferUpload = StatisticsElement.CT_GeometryBufferUploadCount;
+            this._statistics_M_Buffer = StatElement.M_IndexBuffer;
+            this._statistics_RC_Buffer = StatElement.C_IndexBuffer;
+            this._statistics_BufferUpload = StatElement.CT_GeometryBufferUploadCount;
         } else if (usage & GPUBufferUsage.UNIFORM) {
-            this._statistics_M_Buffer = StatisticsElement.M_UBOBuffer;
-            this._statistics_RC_Buffer = StatisticsElement.C_UBOBuffer;
-            this._statistics_BufferUpload = StatisticsElement.CT_UBOBufferUploadCount;
+            this._statistics_M_Buffer = StatElement.M_UBOBuffer;
+            this._statistics_RC_Buffer = StatElement.C_UBOBuffer;
+            this._statistics_BufferUpload = StatElement.CT_UBOBufferUploadCount;
         } else if (usage & GPUBufferUsage.VERTEX) {
-            this._statistics_M_Buffer = StatisticsElement.M_VertexBuffer;
-            this._statistics_RC_Buffer = StatisticsElement.C_VertexBuffer;
-            this._statistics_BufferUpload = StatisticsElement.CT_GeometryBufferUploadCount;
+            this._statistics_M_Buffer = StatElement.M_VertexBuffer;
+            this._statistics_RC_Buffer = StatElement.C_VertexBuffer;
+            this._statistics_BufferUpload = StatElement.CT_GeometryBufferUploadCount;
         }
 
     }
 
     private _memorychange(bytelength: number) {
-        LayaGL.statAgent.recordMemoryData(StatisticsElement.M_GPUMemory, bytelength);
-        LayaGL.statAgent.recordMemoryData(StatisticsElement.M_GPUBuffer, bytelength);
+        LayaGL.statAgent.recordMemoryData(StatElement.M_GPUMemory, bytelength);
+        LayaGL.statAgent.recordMemoryData(StatElement.M_GPUBuffer, bytelength);
         LayaGL.statAgent.recordMemoryData(this._statistics_M_Buffer, bytelength);
     }
 
@@ -74,7 +74,7 @@ export class WebGPUBuffer {
         });
         this._isCreate = true;
         this._memorychange(this._size);
-        LayaGL.statAgent.recordCountData(StatisticsElement.C_GPUBuffer, 1);
+        LayaGL.statAgent.recordCountData(StatElement.C_GPUBuffer, 1);
         LayaGL.statAgent.recordCountData(this._statistics_RC_Buffer, 1);
     }
 
@@ -114,10 +114,10 @@ export class WebGPUBuffer {
                 WebGPURenderEngine._instance.getDevice().queue.writeBuffer(this._source, 0, srcData, offset, size);
             }
         }
-        LayaGL.statAgent.recordCTData(StatisticsElement.CT_BufferUploadCount, 1);
+        LayaGL.statAgent.recordCTData(StatElement.CT_BufferUploadCount, 1);
         LayaGL.statAgent.recordCTData(this._statistics_BufferUpload, 1);
-        if (this._statistics_BufferUpload == StatisticsElement.CT_UBOBufferUploadCount) {
-            LayaGL.statAgent.recordCTData(StatisticsElement.CT_UBOBufferUploadMemory, size / 1048576);
+        if (this._statistics_BufferUpload == StatElement.CT_UBOBufferUploadCount) {
+            LayaGL.statAgent.recordCTData(StatElement.CT_UBOBufferUploadMemory, size / 1048576);
         }
     }
 
@@ -153,7 +153,7 @@ export class WebGPUBuffer {
                 this._source.unmap();
             } else WebGPURenderEngine._instance.getDevice().queue.writeBuffer(this._source, dstOffset, srcData, offset, size);
         }
-        LayaGL.statAgent.recordCTData(StatisticsElement.CT_BufferUploadCount, 1);
+        LayaGL.statAgent.recordCTData(StatElement.CT_BufferUploadCount, 1);
         LayaGL.statAgent.recordCTData(this._statistics_BufferUpload, 1);
     }
 
@@ -210,7 +210,7 @@ export class WebGPUBuffer {
             this._source = null;
             this._memorychange(-this._size);
             this._size = 0;
-            LayaGL.statAgent.recordCountData(StatisticsElement.C_GPUBuffer, -1);
+            LayaGL.statAgent.recordCountData(StatElement.C_GPUBuffer, -1);
             LayaGL.statAgent.recordCountData(this._statistics_RC_Buffer, -1);
         }
     }

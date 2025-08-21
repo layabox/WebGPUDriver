@@ -1,5 +1,5 @@
 import { LayaGL } from "../../../layagl/LayaGL";
-import { StatisticsElement } from "../../../layagl/StatisticsContext";
+import { StatElement } from "../../../layagl/StatisticsContext";
 import { RenderTargetFormat } from "../../../RenderEngine/RenderEnum/RenderTargetFormat";
 import { InternalRenderTarget } from "../../DriverDesign/RenderDevice/InternalRenderTarget";
 import { WebGPUInternalTex } from "./WebGPUInternalTex";
@@ -38,7 +38,7 @@ export class WebGPUInternalRT implements InternalRenderTarget {
         if (samples > 1)
             this._texturesResolve = [];
         this._colorStates = [];
-        LayaGL.statAgent.recordCountData(StatisticsElement.C_RenderTexture, 1);
+        LayaGL.statAgent.recordCountData(StatElement.C_RenderTexture, 1);
     }
 
     /**
@@ -90,6 +90,6 @@ export class WebGPUInternalRT implements InternalRenderTarget {
             this._depthTexture.dispose();
             this._depthTexture = null;
         }
-        LayaGL.statAgent.recordCountData(StatisticsElement.C_RenderTexture, -1);
+        LayaGL.statAgent.recordCountData(StatElement.C_RenderTexture, -1);
     }
 }

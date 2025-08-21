@@ -1,7 +1,7 @@
 import { RenderClearFlag } from "../../../RenderEngine/RenderEnum/RenderClearFlag";
 import { Shader3D } from "../../../RenderEngine/RenderShader/Shader3D";
 import { LayaGL } from "../../../layagl/LayaGL";
-import { StatisticsElement } from "../../../layagl/StatisticsContext";
+import { StatElement } from "../../../layagl/StatisticsContext";
 import { Color } from "../../../maths/Color";
 import { Vector2 } from "../../../maths/Vector2";
 import { Viewport } from "../../../maths/Viewport";
@@ -243,7 +243,7 @@ export class WebGPURenderContext2D implements IRenderContext2D {
             elements[i]._render(this, this.renderCommand);
         }
         this._submit();
-        LayaGL.statAgent.recordCTData(StatisticsElement.CT_2DDrawCall, list.length);
+        LayaGL.statAgent.recordCTData(StatElement.CT_2DDrawCall, list.length);
         WebGPURenderEngine._instance._framePassCount++;
         return 0;
     }
@@ -292,7 +292,7 @@ export class WebGPURenderContext2D implements IRenderContext2D {
         WebGPURenderEngine._instance.gpuBufferMgr.upload();
         node._render(this, this.renderCommand);
         this._submit();
-        LayaGL.statAgent.recordCTData(StatisticsElement.CT_2DDrawCall, 1);
+        LayaGL.statAgent.recordCTData(StatElement.CT_2DDrawCall, 1);
         WebGPURenderEngine._instance._framePassCount++;
     }
 

@@ -11,7 +11,7 @@ import { Scene3DShaderDeclaration } from "../../../d3/core/scene/Scene3DShaderDe
 import { DepthPass } from "../../../d3/depthMap/DepthPass";
 import { ShadowCasterPass } from "../../../d3/shadowMap/ShadowCasterPass";
 import { LayaGL } from "../../../layagl/LayaGL";
-import { StatisticsElement } from "../../../layagl/StatisticsContext";
+import { StatElement } from "../../../layagl/StatisticsContext";
 import { Vector4 } from "../../../maths/Vector4";
 import { Viewport } from "../../../maths/Viewport";
 import { DepthTextureMode, RenderTexture } from "../../../resource/RenderTexture";
@@ -241,7 +241,7 @@ export class WebGPU3DRenderPass implements IRender3DProcess {
         else {
             context.sceneData.removeDefine(Scene3DShaderDeclaration.SHADERDEFINE_SHADOW_SPOT);
         }
-        LayaGL.statAgent.recordTimeData(StatisticsElement.T_ShadowPass, Browser.now() - time);//Stat
+        LayaGL.statAgent.recordTimeData(StatElement.T_ShadowPass, Browser.now() - time);//Stat
 
         renderPass.renderPass.render(context, list, count);
         renderPass._beforeImageEffectCMDS && this._renderCmd(renderPass._beforeImageEffectCMDS, context);
@@ -249,7 +249,7 @@ export class WebGPU3DRenderPass implements IRender3DProcess {
         if (renderPass.enablePostProcess && renderPass.postProcess) {
             time = Browser.now();
             this._renderPostProcess(renderPass.postProcess, context);
-            LayaGL.statAgent.recordTimeData(StatisticsElement.T_Render_PostProcess, Browser.now() - time);//Stat
+            LayaGL.statAgent.recordTimeData(StatElement.T_Render_PostProcess, Browser.now() - time);//Stat
         }
 
 

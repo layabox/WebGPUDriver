@@ -1,7 +1,7 @@
 import { Laya } from "../../../../Laya";
 import { RenderClearFlag } from "../../../RenderEngine/RenderEnum/RenderClearFlag";
 import { LayaGL } from "../../../layagl/LayaGL";
-import { StatisticsElement } from "../../../layagl/StatisticsContext";
+import { StatElement } from "../../../layagl/StatisticsContext";
 import { Color } from "../../../maths/Color";
 import { Vector2 } from "../../../maths/Vector2";
 import { Vector4 } from "../../../maths/Vector4";
@@ -487,7 +487,7 @@ export class WebGPURenderContext3D implements IRenderContext3D {
 
         this.rtNeedClear = false;
 
-        LayaGL.statAgent.recordCTData(StatisticsElement.CT_3DDrawCall, list.length);
+        LayaGL.statAgent.recordCTData(StatElement.CT_3DDrawCall, list.length);
         WebGPURenderEngine._instance._framePassCount++;
         return 0;
     }
@@ -514,7 +514,7 @@ export class WebGPURenderContext3D implements IRenderContext3D {
         node._render(this, this._renderCommand);
         this._submit();
         this.rtNeedClear = false;
-        LayaGL.statAgent.recordCTData(StatisticsElement.CT_3DDrawCall, 1);
+        LayaGL.statAgent.recordCTData(StatElement.CT_3DDrawCall, 1);
         WebGPURenderEngine._instance._framePassCount++;
         //TODO 统计
         return 0;

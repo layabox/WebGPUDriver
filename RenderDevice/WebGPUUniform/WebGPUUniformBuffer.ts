@@ -1,5 +1,5 @@
 import { LayaGL } from "../../../../layagl/LayaGL";
-import { StatisticsElement } from "../../../../layagl/StatisticsContext";
+import { StatElement } from "../../../../layagl/StatisticsContext";
 import { UniformProperty } from "../../../DriverDesign/RenderDevice/CommandUniformMap";
 import { WebGPURenderEngine } from "../WebGPURenderEngine";
 import { WebGPUUniformBufferBase, WebGPUUniformBufferDescriptor } from "./WebGPUUniformBufferBase";
@@ -48,9 +48,9 @@ export class WebGPUUniformBuffer extends WebGPUUniformBufferBase {
         if (this.needUpload) {
             WebGPUUniformBufferBase.device.queue.writeBuffer(this._gpuBuffer, 0, this._data, 0, this._data.length);
             this.needUpload = false;
-            LayaGL.statAgent.recordCTData(StatisticsElement.CT_UBOBufferUploadCount, 1);
-            LayaGL.statAgent.recordCTData(StatisticsElement.CT_UBOBufferUploadMemory, this._data.length / 1048576);
-              LayaGL.statAgent.recordCTData(StatisticsElement.CT_BufferUploadCount, 1);
+            LayaGL.statAgent.recordCTData(StatElement.CT_UBOBufferUploadCount, 1);
+            LayaGL.statAgent.recordCTData(StatElement.CT_UBOBufferUploadMemory, this._data.length / 1048576);
+              LayaGL.statAgent.recordCTData(StatElement.CT_BufferUploadCount, 1);
         }
 
     }

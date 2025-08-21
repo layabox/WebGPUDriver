@@ -1,10 +1,8 @@
-import { LayaGL } from "../../../layagl/LayaGL";
-import { StatisticsElement } from "../../../layagl/StatisticsContext";
+import { StatElement } from "../../../layagl/StatisticsContext";
 import { DrawType } from "../../../RenderEngine/RenderEnum/DrawType";
 import { WebGPUBindGroup } from "./WebGPUBindGroupCache";
 import { WebGPURenderEngine } from "./WebGPURenderEngine";
 import { WebGPURenderGeometry } from "./WebGPURenderGeometry";
-import { WebGPUGlobal } from "./WebGPUStatis/WebGPUGlobal";
 
 export interface IGPURenderEncoder extends GPUObjectBase,
     GPUCommandsMixin,
