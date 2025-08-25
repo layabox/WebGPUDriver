@@ -14,6 +14,8 @@ import { WebGPUShaderData } from "./WebGPUShaderData";
 import { WebGPUTextureFormat } from "./WebGPUTextureContext";
 
 export class WebGPUInternalTex implements InternalTexture {
+    static _idCounter: number = 0;
+
     private _resource: GPUTexture;
     public get resource(): GPUTexture {
         return this._resource;
@@ -51,7 +53,7 @@ export class WebGPUInternalTex implements InternalTexture {
     private _statistics_M_TextureA: StatElement; //不分类
     private _statistics_RC_TextureX: StatElement;
 
-    globalId: number;
+    globalId: number = WebGPUInternalTex._idCounter++;
     objectName: string = 'WebGPUInternalTex';
 
     /** @internal */
