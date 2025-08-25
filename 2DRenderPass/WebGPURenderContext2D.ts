@@ -5,6 +5,7 @@ import { StatElement } from "../../../layagl/StatisticsContext";
 import { Color } from "../../../maths/Color";
 import { Vector2 } from "../../../maths/Vector2";
 import { Viewport } from "../../../maths/Viewport";
+import { Browser } from "../../../utils/Browser";
 import { FastSinglelist } from "../../../utils/SingletonList";
 import { Stat } from "../../../utils/Stat";
 import { ShaderDefines2D } from "../../../webgl/shader/d2/ShaderDefines2D";
@@ -232,6 +233,7 @@ export class WebGPURenderContext2D implements IRenderContext2D {
             this._start();
             this._needStart = false;
         }
+        let time = Browser.now();
         this._prepareContext();
 
         const elements = list.elements;
@@ -239,10 +241,13 @@ export class WebGPURenderContext2D implements IRenderContext2D {
             elements[i]._prepare(this);
         }
         WebGPURenderEngine._instance.gpuBufferMgr.upload();
+        LayaGL.statAgent.recordTimeData(StatElement.T_2DContextPre, Browser.now() - time);
+        time = Browser.now();
         for (let i = 0, n = list.length; i < n; i++) {
             elements[i]._render(this, this.renderCommand);
         }
         this._submit();
+        LayaGL.statAgent.recordTimeData(StatElement.T_2DContextRender, Browser.now() - time);
         LayaGL.statAgent.recordCTData(StatElement.CT_2DDrawCall, list.length);
         WebGPURenderEngine._instance._framePassCount++;
         return 0;

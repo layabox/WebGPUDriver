@@ -6,6 +6,7 @@ import { Color } from "../../../maths/Color";
 import { Vector2 } from "../../../maths/Vector2";
 import { Vector4 } from "../../../maths/Vector4";
 import { Viewport } from "../../../maths/Viewport";
+import { Browser } from "../../../utils/Browser";
 import { FastSinglelist } from "../../../utils/SingletonList";
 import { Stat } from "../../../utils/Stat";
 import { IRenderContext3D, PipelineMode } from "../../DriverDesign/3DRenderPass/I3DRenderPass";
@@ -459,8 +460,9 @@ export class WebGPURenderContext3D implements IRenderContext3D {
         if (len === 0) return 0; //没有需要渲染的对象
 
         this._setScreenRT(); //如果没有渲染目标，则将屏幕作为渲染目标
-        this._prepareContext();
 
+        let time = Browser.now();
+        this._prepareContext();
         const elements = list.elements;
         let element: WebGPURenderElement3D;
         for (let i = 0; i < len; i++) {
@@ -470,7 +472,8 @@ export class WebGPURenderContext3D implements IRenderContext3D {
 
         WebGPURenderEngine._instance.gpuBufferMgr.upload();
 
-
+        LayaGL.statAgent.recordTimeData(StatElement.T_3DContextPre, Browser.now() - time);
+        time = Browser.now();
         if (this._needStart) {
             this._start(); //为录制渲染命令做准备
             this._needStart = false;
@@ -486,7 +489,7 @@ export class WebGPURenderContext3D implements IRenderContext3D {
         this._submit(); //提交渲染命令
 
         this.rtNeedClear = false;
-
+        LayaGL.statAgent.recordTimeData(StatElement.T_3DContextRender, Browser.now() - time);
         LayaGL.statAgent.recordCTData(StatElement.CT_3DDrawCall, list.length);
         WebGPURenderEngine._instance._framePassCount++;
         return 0;
