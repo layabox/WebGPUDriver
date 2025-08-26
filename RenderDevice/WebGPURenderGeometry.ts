@@ -1,9 +1,11 @@
+import { threadId } from "worker_threads";
 import { LayaGL } from "../../../layagl/LayaGL";
 import { StatElement } from "../../../layagl/StatisticsContext";
+import { Vector2 } from "../../../maths/Vector2";
 import { DrawType } from "../../../RenderEngine/RenderEnum/DrawType";
 import { IndexFormat } from "../../../RenderEngine/RenderEnum/IndexFormat";
 import { MeshTopology } from "../../../RenderEngine/RenderEnum/RenderPologyMode";
-import { FastSinglelist } from "../../../utils/SingletonList";
+import { FastSinglelist, SingletonList } from "../../../utils/SingletonList";
 import { IRenderGeometryElement } from "../../DriverDesign/RenderDevice/IRenderGeometryElement";
 import { WebGPUDeviceBuffer } from "./compute/WebGPUStorageBuffer";
 import { WebGPUBufferState } from "./WebGPUBufferState";
@@ -52,14 +54,14 @@ export class WebGPURenderGeometry implements IRenderGeometryElement {
 
     _bufferState: WebGPUBufferState;
 
-    /**@internal */
-    _drawArrayInfo: WebGPUDrawArrayInfo[];
+    /**@internal WebGPUDrawArrayInfo array  1 start 2 count*/
+    _drawArrayInfo: SingletonList<number>;
+
+    /**@internal  WebGPUDrawElementInfo array 1 elementStart 2 elementStart 2 elementCount*/
+    _drawElementInfo: SingletonList<number>;
 
     /**@internal */
-    _drawElementInfo: WebGPUDrawElementInfo[];
-
-    /**@internal */
-    _drawElementInfo0: WebGPUDrawElementInfo;    //单个_drawElementInfo的优化
+    _drawElementInfo0: boolean = false;    //单个_drawElementInfo的优化
 
     /**@internal */
     _drawIndirectInfo: WebGPUDrawIndirectInfo[];
@@ -67,6 +69,16 @@ export class WebGPURenderGeometry implements IRenderGeometryElement {
     private _drawType: DrawType;
     set drawType(v: DrawType) {
         this._drawType = v;
+        switch (v) {
+            case DrawType.DrawArray:
+            case DrawType.DrawArrayInstance:
+                (!this._drawArrayInfo) && (this._drawArrayInfo = new FastSinglelist());
+                break;
+            case DrawType.DrawElement:
+            case DrawType.DrawElementInstance:
+                (!this._drawElementInfo) && (this._drawElementInfo = new FastSinglelist());
+                break;
+        }
     }
 
     get drawType() {
@@ -162,40 +174,22 @@ export class WebGPURenderGeometry implements IRenderGeometryElement {
     getDrawDataParams(out: FastSinglelist<number>): void {
         out.length = 0;
         if (this.drawType == DrawType.DrawArray || this.drawType == DrawType.DrawArrayInstance) {
-            this._drawArrayInfo.forEach(element => {
-                out.add(element.start);
-                out.add(element.count);
-            });
+            this._drawArrayInfo.cloneTo(out);
         } else {
-            this._drawElementInfo.forEach(element => {
-                out.add(element.elementStart);
-                out.add(element.elementCount);
-            });
+            this._drawElementInfo.cloneTo(out);
         }
-
     }
 
     setDrawArrayParams(first: number, count: number): void {
-        (!this._drawArrayInfo) && (this._drawArrayInfo = []);
-        this._drawElementInfo = [];
-        this._drawElementInfo0 = null;
-        this._drawArrayInfo.push({
-            start: first,
-            count: count
-        });
+        this._drawArrayInfo.add(first);
+        this._drawArrayInfo.add(count);
     }
 
     setDrawElemenParams(count: number, offset: number): void {
-        (!this._drawElementInfo) && (this._drawElementInfo = []);
-        this._drawElementInfo.push({
-            elementStart: offset,
-            elementCount: count
-        });
-        if (this._drawElementInfo.length == 1) {
-            this._drawElementInfo0 = this._drawElementInfo[0];
-        } else {
-            this._drawElementInfo0 = null;
-        }
+
+        this._drawElementInfo.add(offset);
+        this._drawElementInfo.add(count)
+        this._drawElementInfo0 = (this._drawElementInfo.length == 2);
     }
 
     setInstanceRenderOffset(offset: number, instanceCount: number) {
@@ -225,8 +219,8 @@ export class WebGPURenderGeometry implements IRenderGeometryElement {
         obj.drawType = this.drawType;
         obj.indexFormat = this.indexFormat;
         obj.instanceCount = this.instanceCount;
-        obj._drawArrayInfo = this._drawArrayInfo?.slice();
-        obj._drawElementInfo = this._drawElementInfo?.slice();
+        this._drawArrayInfo?.cloneTo(obj._drawArrayInfo);
+        this._drawElementInfo?.cloneTo(obj._drawElementInfo);
         obj._drawElementInfo0 = this._drawElementInfo0;
         obj._drawIndirectInfo = this._drawIndirectInfo?.slice();
     }
@@ -266,63 +260,63 @@ export class WebGPURenderGeometry implements IRenderGeometryElement {
         switch (drawType) {
             case DrawType.DrawArray:
                 {
-                    let _drawArrayInfo = this._drawArrayInfo;
-                    for (let i = _drawArrayInfo.length - 1; i > -1; i--) {
-                        count = _drawArrayInfo[i].count;
-                        start = _drawArrayInfo[i].start;
+                    let _drawArrayInfo = this._drawArrayInfo.elements;
+                    for (let i = 0; i < this._drawArrayInfo.length; i += 2) {
+                        count = _drawArrayInfo[i + 1];
+                        start = _drawArrayInfo[i];
                         triangles += count - 2;
                         enc.draw(count, 1, start, 0);
                     }
-                    drawCount = this._drawArrayInfo.length
+                    drawCount = this._drawArrayInfo.length / 2;
                 }
                 break;
             case DrawType.DrawElement:
                 {
                     let info0 = this._drawElementInfo0;
                     if (info0) {
-                        count = info0.elementCount;
-                        enc.drawIndexed(count, 1, info0.elementStart / indexByte, 0);
+                        count = this._drawElementInfo.elements[1];
+                        enc.drawIndexed(count, 1, this._drawElementInfo.elements[0] / indexByte, 0);
                         triangles += count / 3;
                         drawCount = 1;
                     } else {
-                        let _drawElementInfo = this._drawElementInfo;
-                        for (let i = _drawElementInfo.length - 1; i > -1; i--) {
-                            let info = _drawElementInfo[i];
-                            count = info.elementCount;
-                            enc.drawIndexed(count, 1, info.elementStart / indexByte, 0);
+                        let element = this._drawElementInfo.elements;
+                        for (let i = 0; i < this._drawElementInfo.length; i += 2) {
+
+                            count = element[i + 1];
+                            enc.drawIndexed(count, 1, element[i] / indexByte, 0);
                             triangles += count / 3;
                         }
-                        drawCount = _drawElementInfo.length;
+                        drawCount = this._drawElementInfo.length / 2;
                     }
                 }
                 break;
             case DrawType.DrawArrayInstance:
                 {
-                    let _drawArrayInfo = this._drawArrayInfo;
+                    let _drawArrayInfo = this._drawArrayInfo.elements;
                     const instanceCount = this.instanceCount;
-                    for (let i = _drawArrayInfo.length - 1; i > -1; i--) {
-                        let info = _drawArrayInfo[i];
-                        count = info.count;
-                        start = info.start;
+                    for (let i = 0; i < this._drawArrayInfo.length; i += 2) {
+                        count = _drawArrayInfo[i + 1];
+                        start = _drawArrayInfo[i];
                         triangles += (count - 2) * instanceCount;
                         enc.draw(count, instanceCount, start, 0);
                     }
                     LayaGL.statAgent.recordCTData(StatElement.CT_Instancing_DrawCall, _drawArrayInfo.length);
-                    drawCount = _drawArrayInfo.length;
+                    drawCount = this._drawArrayInfo.length / 2;
                 }
                 break;
             case DrawType.DrawElementInstance:
                 {
-                    let _drawElementInfo = this._drawElementInfo;
+                    let element = this._drawElementInfo.elements;
                     const instanceCount = this.instanceCount;
-                    for (let i = _drawElementInfo.length - 1; i > -1; i--) {
-                        count = _drawElementInfo[i].elementCount;
-                        start = _drawElementInfo[i].elementStart;
+
+                    for (let i = 0; i < this._drawElementInfo.length; i += 2) {
+                        count = element[i + 1];
+                        start = element[i];
                         triangles += count / 3 * instanceCount;
                         enc.drawIndexed(count, instanceCount, start / indexByte, 0);
                     }
-                    drawCount = _drawElementInfo.length;
-                    LayaGL.statAgent.recordCTData(StatElement.CT_Instancing_DrawCall, _drawElementInfo.length);
+                    drawCount = this._drawElementInfo.length / 2;
+                    LayaGL.statAgent.recordCTData(StatElement.CT_Instancing_DrawCall, drawCount);
                 }
                 break;
             case DrawType.DrawArrayIndirect:

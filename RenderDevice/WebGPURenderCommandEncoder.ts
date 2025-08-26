@@ -206,36 +206,36 @@ export abstract class WebGPURenderEncoder {
         switch (drawType) {
             case DrawType.DrawArray:
                 {
-                    let info = _drawArrayInfo[index];
-                    count = info.count;
-                    start = info.start;
+                    let info = _drawArrayInfo.elements;
+                    count = info[index * 2 + 1];
+                    start = info[index * 2];
                     triangles += count - 2;
                     this.encoder.draw(count, 1, start, 0);
                     break;
                 }
             case DrawType.DrawElement:
                 {
-                    let info = _drawElementInfo[index];
-                    count = info.elementCount;
-                    start = info.elementStart;
+                    let info = _drawElementInfo.elements;
+                    count = info[index * 2 + 1];
+                    start = info[index * 2];
                     triangles += count / 3;
                     this.encoder.drawIndexed(count, 1, start / indexByte, 0);
                     break;
                 }
             case DrawType.DrawArrayInstance:
                 {
-                    let info = _drawArrayInfo[index];
-                    count = info.count;
-                    start = info.start;
+                    let info = _drawArrayInfo.elements;
+                    count = info[index * 2 + 1];
+                    start = info[index * 2];
                     triangles += (count - 2) * instanceCount;
                     this.encoder.draw(count, instanceCount, start, 0);
                     break;
                 }
             case DrawType.DrawElementInstance:
                 {
-                    let info = _drawElementInfo[index];
-                    count = info.elementCount;
-                    start = info.elementStart;
+                    let info = _drawElementInfo.elements;
+                    count = info[index * 2 + 1];
+                    start = info[index * 2];
                     triangles += count / 3 * instanceCount;
                     this.encoder.drawIndexed(count, instanceCount, start / indexByte, 0);
 
