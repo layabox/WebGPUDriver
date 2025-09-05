@@ -1,18 +1,18 @@
 import { Config3D } from "../../../../Config3D";
 import { BatchMark } from "../../../d3/core/render/BatchMark";
-import { Laya3DRender } from "../../../d3/RenderObjs/Laya3DRender";
 import { LayaGL } from "../../../layagl/LayaGL";
 import { RenderCapable } from "../../../RenderEngine/RenderEnum/RenderCapable";
-import { RenderInfo } from "../../../renders/RenderInfo";
 import { FastSinglelist, SingletonList } from "../../../utils/SingletonList";
-import { IInstanceRenderBatch, IInstanceRenderElement3D, IRenderElement3D } from "../../DriverDesign/3DRenderPass/I3DRenderPass";
+import { IRenderElement3D } from "../../DriverDesign/3DRenderPass/I3DRenderPass";
 import { WebGPURenderGeometry } from "../RenderDevice/WebGPURenderGeometry";
+import { WebGPUShaderData } from "../RenderDevice/WebGPUShaderData";
+import { WebGPUBaseRenderNode } from "./WebGPUBaseRenderNode";
 import { WebGPUInstanceRenderElement3D } from "./WebGPUInstanceRenderElement3D";
 
 /**
  * 动态合批
  */
-export class WebGPUInstanceRenderBatch implements IInstanceRenderBatch {
+export class WebGPUInstanceRenderBatch {
     static MAX_INSTANCE_COUNT: number = 1024;
 
     private _recoverList: FastSinglelist<WebGPUInstanceRenderElement3D>;
@@ -88,20 +88,18 @@ export class WebGPUInstanceRenderBatch implements IInstanceRenderBatch {
                     } else {
                         const originElement = elementArray[instanceIndex];
                         // 替换 renderElement
-                        let instanceRenderElement: IInstanceRenderElement3D = instanceMark._cacheRenderElement[instanceMark._curBindElementIndex] as WebGPUInstanceRenderElement3D
+                        let instanceRenderElement: WebGPUInstanceRenderElement3D = instanceMark._cacheRenderElement[instanceMark._curBindElementIndex] as WebGPUInstanceRenderElement3D
                         if (!instanceRenderElement) {
-                            instanceMark._cacheRenderElement[instanceMark._curBindElementIndex] = instanceRenderElement = Laya3DRender.Render3DPassFactory.createInstanceRenderElement3D() as WebGPUInstanceRenderElement3D;
-                            instanceRenderElement.owner = element.owner;
-                            instanceRenderElement.renderShaderData = element.renderShaderData;
+                            instanceMark._cacheRenderElement[instanceMark._curBindElementIndex] = instanceRenderElement = WebGPUInstanceRenderElement3D.create();
+                            instanceRenderElement.owner = element.owner as WebGPUBaseRenderNode;
+                            instanceRenderElement.renderShaderData = element.renderShaderData as WebGPUShaderData;
                             instanceRenderElement.setGeometry(element.geometry as WebGPURenderGeometry);
-                            
-                            //this._recoverList.add(instanceRenderElement as WebGPUInstanceRenderElement3D);
                         }
                         instanceRenderElement.subShader = element.subShader;
-                        instanceRenderElement.materialShaderData = element.materialShaderData;
+                        instanceRenderElement.materialShaderData = element.materialShaderData as WebGPUShaderData;
                         instanceRenderElement.materialRenderQueue = element.materialRenderQueue;
-                        instanceRenderElement.renderShaderData = element.renderShaderData;
-                        instanceRenderElement.owner = element.owner;
+                        instanceRenderElement.renderShaderData = element.renderShaderData as WebGPUShaderData;
+                        instanceRenderElement.owner = element.owner as WebGPUBaseRenderNode;
                         let instanceStateID = (instanceRenderElement as WebGPUInstanceRenderElement3D).oriBufferStateCacheID;
                         let elementStateID = (element.geometry as WebGPURenderGeometry)._bufferState.stateCacheID;
                         if (instanceStateID != elementStateID) {

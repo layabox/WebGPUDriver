@@ -5,7 +5,7 @@ import { MeshSprite3DShaderDeclaration } from "../../../d3/core/MeshSprite3DShad
 import { RenderableSprite3D } from "../../../d3/core/RenderableSprite3D";
 import { SimpleSkinnedMeshSprite3D } from "../../../d3/core/SimpleSkinnedMeshSprite3D";
 import { SingletonList } from "../../../utils/SingletonList";
-import { IInstanceRenderElement3D, IRenderElement3D } from "../../DriverDesign/3DRenderPass/I3DRenderPass";
+import { IRenderElement3D } from "../../DriverDesign/3DRenderPass/I3DRenderPass";
 import { BaseRenderType } from "../../RenderModuleData/Design/3D/I3DRenderModuleData";
 import { WebDefineDatas } from "../../RenderModuleData/WebModuleData/WebDefineDatas";
 import { WebGPUBufferState } from "../RenderDevice/WebGPUBufferState";
@@ -23,7 +23,7 @@ export interface WebGPUInstanceStateInfo {
     lightmapScaleOffsetVB?: WebGPUVertexBuffer;
 }
 
-export class WebGPUInstanceRenderElement3D extends WebGPURenderElement3D implements IInstanceRenderElement3D {
+export class WebGPUInstanceRenderElement3D extends WebGPURenderElement3D {
     static getInstanceBufferState(stateinfo: WebGPUInstanceStateInfo, geometry: WebGPURenderGeometry, renderType: number, spriteDefine: WebDefineDatas) {
         const _initStateInfo = (stateinfo: WebGPUInstanceStateInfo) => {
             const oriBufferState = geometry.bufferState;
@@ -144,17 +144,13 @@ export class WebGPUInstanceRenderElement3D extends WebGPURenderElement3D impleme
         this.renderShaderData.addDefine(MeshSprite3DShaderDeclaration.SHADERDEFINE_GPU_INSTANCE);
 
         super._compileShader(context);
-
-        if (this._drawCacheArray.length > 0) {
-            this._updateInstanceData();
-        }
     }
 
     _preUpdatePre(context: WebGPURenderContext3D) {
         super._preUpdatePre(context);
-
-        this._updateInstanceData();
-
+        if (this._drawCacheArray.length > 0) {
+            this._updateInstanceData();
+        }
         for (let i = 0; i < this.updateNums; i++) {
             this._vertexBuffers[i]?.setData(this._updateData[i].buffer, 0, 0, this.drawCount * this._updateDataNum[i] * 4);
         }
@@ -223,7 +219,7 @@ export class WebGPUInstanceRenderElement3D extends WebGPURenderElement3D impleme
         this.oriBufferStateCacheID = value._bufferState.stateCacheID;
         let geometry = this.geometry;
         if (!geometry) {
-           this.geometry = geometry = new WebGPURenderGeometry(value.mode, value.drawType);
+            this.geometry = geometry = new WebGPURenderGeometry(value.mode, value.drawType);
         }
         value.cloneTo(geometry);
         geometry.drawType = DrawType.DrawElementInstance;

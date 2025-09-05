@@ -71,4 +71,12 @@ export class WebGPUCommandUniformMap extends CommandUniformMap {
             this._hasUniformBuffer = true;
         }
     }
+
+    /**
+     * 设置默认值
+     */
+    setDefaultTextureData(key: number, defaultTex: BaseTexture) {
+        this._defaultData.set(key, defaultTex);
+    }
+
 }
