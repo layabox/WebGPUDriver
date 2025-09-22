@@ -183,7 +183,6 @@ export class WebGPUUniformBufferDescriptor {
 }
 export abstract class WebGPUUniformBufferBase {
     static device: GPUDevice;
-
     objectName: string = 'WebGPUUniformBufferBase';
 
     descriptor: WebGPUUniformBufferDescriptor;

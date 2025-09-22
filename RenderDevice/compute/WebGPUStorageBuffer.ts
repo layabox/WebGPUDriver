@@ -5,6 +5,7 @@ import { EDeviceBufferUsage, IDeviceBuffer } from '../../../DriverDesign/RenderD
 import { WebGPUBuffer } from '../WebGPUBuffer';
 import { WebGPURenderEngine } from '../WebGPURenderEngine';
 import { WebGPUShaderData } from '../WebGPUShaderData';
+import { WebGPUGlobal } from '../WebGPUStatis/WebGPUGlobal';
 import { WebGPUVertexBuffer } from '../WebGPUVertexBuffer';
 
 export interface IDeviceBufferCacheData {
@@ -20,7 +21,7 @@ export class WebGPUDeviceBuffer implements IDeviceBuffer, IGPUBuffer {
 
     objectName: string = "WebGPUDeviceBuffer";
 
-    globalId: number;
+    globalId: number = WebGPUGlobal.getId(this);
 
     constructor(type: EDeviceBufferUsage) {
         let usage = 0;
@@ -112,6 +113,9 @@ export class WebGPUDeviceBuffer implements IDeviceBuffer, IGPUBuffer {
             this._buffer.release();
             this._buffer = null;
             LayaGL.statAgent.recordCountData(StatElement.C_DeviceBuffer, -1);
+        }
+        for (var [key, value] of this._cacheShaderData) {
+            key.setDeviceBuffer(value, null);
         }
         this._cacheShaderData = null;
         this._destroyed = true;

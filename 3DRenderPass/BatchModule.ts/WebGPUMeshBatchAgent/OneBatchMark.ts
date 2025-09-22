@@ -1,4 +1,3 @@
-import { Laya3D } from "../../../../../../Laya3D";
 import { Bounds } from "../../../../../d3/math/Bounds";
 import { Laya3DRender } from "../../../../../d3/RenderObjs/Laya3DRender";
 import { CameraCullInfo } from "../../../../../d3/shadowMap/ShadowSliceData";
@@ -40,6 +39,8 @@ export class OneBatchMark {
     batchBoundBox: Bounds = new Bounds();//裁剪
     renderLayer: number;
     castShadow: number;
+
+    private _needCreateRenderElement = false;
     constructor(owner: BatchCullPass, agent: WebGPUMeshRenderBatchAgent) {
         this.owner = owner;
         this.agent = agent;
@@ -100,6 +101,7 @@ export class OneBatchMark {
         let v4 = Vector4.TEMP;
         v4.setValue(this.indexOfCullPass, 0, 0, 0);
         this.renderNode.shaderData.setVector(Shader3D.propertyNameToID("u_oneBathMarkIndex"), v4);
+        this._needCreateRenderElement = false;
     }
 
     private _changeFlag() {
@@ -108,11 +110,17 @@ export class OneBatchMark {
             this.renderNode.shaderData.setDeviceBuffer(Shader3D.propertyNameToID("batchPosBuffer"), this.owner.deviceBuffer_batchPosBuffer);
             this.renderNode.shaderData.setDeviceBuffer(Shader3D.propertyNameToID("instanceIDBuffer"), this.owner.deviceBuffer_instanceID);
             this.renderNode.shaderData.setDeviceBuffer(Shader3D.propertyNameToID("elementsInfoBuffer"), this.owner.deviceBuffer_renderElementsInfo);
+
+            if (this.owner._IndirectDrawBufferChange > this.changeFlag) {
+                this.renderGeometry.clearRenderParams();
+                this.renderGeometry.setIndirectDrawBuffer(this.owner.deviceBuffer_IndirectDrawBuffer, this.indexOfCullPass * 5 * 4);
+            }
             this.changeFlag = Stat.loopCount;
         }
     }
 
     cullInsert(cullMode: CullMode, cullData: any, isShadow: boolean) {
+        this._needCreateRenderElement && this._createRenderElement();
         if (isShadow && this.castShadow) {
             if (this.castShadow) {
                 this._changeFlag()
@@ -134,7 +142,7 @@ export class OneBatchMark {
     _updateElementBuffer(count: number): void {
         if (this.needReSetElementIndexBuffer) {
             let currentElement = Math.ceil(this.elementCount / 100) * 100;
-            if (!this._elementInfoArray || this._elementInfoArray.length < currentElement)
+            if (!this._elementInfoArray || this._elementInfoArray.length < currentElement * 2)
                 this._elementInfoArray = new Uint32Array(currentElement * 2);
             let elements = this.batchRenderList.elements;
             let index = 0;
@@ -156,7 +164,7 @@ export class OneBatchMark {
         if (this.batchRenderList.length > 1 && !this.canBatch) {
             this.canBatch = true;
             this.owner.addOneBatchMark(this);
-            this._createRenderElement();
+            this._needCreateRenderElement = true;
             this.agent._checkCPUCullList.add(this.batchRenderList.elements[0].owner);
         }
     }

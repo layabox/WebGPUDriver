@@ -23,9 +23,9 @@ export class SingleLeakList<T> {
         if (index != -1 && this.leakIndexList.indexOf(index) == -1)
             return index;
 
-        if (this.leakIndexList.length > 1) {
+        if (this.leakIndexList.length >= 1) {
             index = this.leakIndexList.pop();
-            this.elements[this.leakIndexList.pop()] = element;
+            this.elements[index] = element;
         } else {
             index = this.elements.length;
             this.elements.push(element);

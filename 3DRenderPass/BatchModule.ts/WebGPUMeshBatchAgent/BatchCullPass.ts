@@ -3,7 +3,6 @@ import { CameraCullInfo, ShadowCullInfo } from "../../../../../d3/shadowMap/Shad
 import { LayaGL } from "../../../../../layagl/LayaGL";
 import { Vector2 } from "../../../../../maths/Vector2";
 import { Vector3 } from "../../../../../maths/Vector3";
-import { Vector4 } from "../../../../../maths/Vector4";
 import { Shader3D } from "../../../../../RenderEngine/RenderShader/Shader3D";
 import { SingletonList } from "../../../../../utils/SingletonList";
 import { Stat } from "../../../../../utils/Stat";
@@ -19,9 +18,6 @@ import { renderNodeCustomData, SingleLeakList, WebGPUBatch_CullDataSet, WebGPUBa
 import { OneBatchMark } from "./OneBatchMark";
 import { WebGPUMeshBathShaderInit } from "./WebGPUMeshBathShaderInit";
 const LargeData: number = 100000000;
-
-
-
 
 //用来一个合批数据
 export class BatchCullPass {
@@ -97,6 +93,16 @@ export class BatchCullPass {
     private _getResoultShaderData: ShaderData;
 
 
+    //config
+    private _maxRenderNodeCount: number = 5000;
+    private _extendRenderNodeCount: number = 1000;
+    private _maxRenderElementCount: number = 500;
+    private _extendELementNodeCount: number = 1000;
+    private _maxBatchCount: number = 1000;
+    private _extendBatchCount: number = 100;
+    _deviceBufferChange: number = 0;
+    _IndirectDrawBufferChange: number = 0;
+
     constructor() {
         this._computeShader = WebGPUMeshBathShaderInit.cullComputeShader;
         this._getCullResoultShader = WebGPUMeshBathShaderInit.getCullResoultComputeShader;
@@ -108,13 +114,6 @@ export class BatchCullPass {
 
 
 
-    private _maxRenderNodeCount: number = 50000;
-    private _extendRenderNodeCount: number = 1000;
-    private _maxRenderElementCount: number = 50000;
-    private _extendELementNodeCount: number = 1000;
-    private _maxBatchCount: number = 1000;
-    private _extendBatchCount: 100;
-    _deviceBufferChange: number = 0;
 
     private _createBufferAndData() {
         //_maxRenderNodeCount
@@ -124,7 +123,7 @@ export class BatchCullPass {
         this.buffer_CullNodes = new Float32Array(floatCount);
         this.buffer_CullNodes_uint32 = new Uint32Array(this.buffer_CullNodes.buffer);
 
-        floatCount = this._maxRenderElementCount * this._wholeInsStride;
+        floatCount = this._maxRenderNodeCount * this._wholeInsStride;
         this.deviceBuffer_InstanceData = LayaGL.renderDeviceFactory.createDeviceBuffer(EDeviceBufferUsage.STORAGE | EDeviceBufferUsage.COPY_DST | EDeviceBufferUsage.COPY_SRC) as WebGPUDeviceBuffer;
         this.deviceBuffer_InstanceData.setDataLength(floatCount * 4);
         this.buffer_InstanceData = new Float32Array(floatCount);
@@ -151,11 +150,12 @@ export class BatchCullPass {
         this.deviceBuffer_renderElementsInfo.setDataLength(this._maxRenderElementCount * 2 * 4);
         this.buffer_renderElementsInfo = new Uint32Array(this._maxRenderElementCount * 2);//element vec2 Array (x:RenderNodeIdnex,yOneBatchStart)
         this._deviceBufferChange = Stat.loopCount;
+        this._IndirectDrawBufferChange = Stat.loopCount;
 
     }
 
     private _extendRenderNodeBuffer(count: number) {
-        this._maxRenderNodeCount = ((count / this._extendRenderNodeCount) | 0) * this._extendRenderNodeCount;
+        this._maxRenderNodeCount = (((count / this._extendRenderNodeCount) | 0) + 1) * this._extendRenderNodeCount;
 
         //_maxRenderNodeCount
         let floatCount = this._maxRenderNodeCount * this._wholeCullStride;
@@ -169,7 +169,7 @@ export class BatchCullPass {
         this.bufferUpdate_CullNodes.x = 0;
         this.bufferUpdate_CullNodes.y = this._maxRenderNodeCount - 1;
 
-        floatCount = this._maxRenderElementCount * this._wholeInsStride;
+        floatCount = this._maxRenderNodeCount * this._wholeInsStride;
         this.deviceBuffer_InstanceData.destroy();
         this.deviceBuffer_InstanceData = LayaGL.renderDeviceFactory.createDeviceBuffer(EDeviceBufferUsage.STORAGE | EDeviceBufferUsage.COPY_DST | EDeviceBufferUsage.COPY_SRC) as WebGPUDeviceBuffer;
         this.deviceBuffer_InstanceData.setDataLength(floatCount * 4);
@@ -194,7 +194,7 @@ export class BatchCullPass {
     private _extendBatchCountBuffer(count: number) {
         //_maxBatchCount
 
-        this._maxBatchCount = ((count / this._extendBatchCount) | 0) * this._extendBatchCount;
+        this._maxBatchCount = (((count / this._extendBatchCount) | 0) + 1) * this._extendBatchCount;
         this.deviceBuffer_IndirectDrawBuffer.destroy();
         this.deviceBuffer_IndirectDrawBuffer = LayaGL.renderDeviceFactory.createDeviceBuffer(EDeviceBufferUsage.INDIRECT | EDeviceBufferUsage.STORAGE | EDeviceBufferUsage.COPY_DST) as WebGPUDeviceBuffer;
         this.deviceBuffer_IndirectDrawBuffer.setDataLength(this._maxBatchCount * 5 * 4);
@@ -215,10 +215,11 @@ export class BatchCullPass {
         this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("batchPosBuffer"), this.deviceBuffer_batchPosBuffer);
 
         this._deviceBufferChange = Stat.loopCount;
+        this._IndirectDrawBufferChange = Stat.loopCount;
     }
 
     private _extendRenderELementCountBuffer(count: number) {
-        this._maxRenderElementCount = ((count / this._extendELementNodeCount) | 0) * this._extendELementNodeCount;
+        this._maxRenderElementCount = (((count / this._extendELementNodeCount) | 0) + 1) * this._extendELementNodeCount;
         //this._maxRenderElementCount
         this.deviceBuffer_instanceID.destroy();
         this.deviceBuffer_instanceID = LayaGL.renderDeviceFactory.createDeviceBuffer(EDeviceBufferUsage.STORAGE | EDeviceBufferUsage.COPY_DST | EDeviceBufferUsage.COPY_SRC) as WebGPUDeviceBuffer;
@@ -227,7 +228,9 @@ export class BatchCullPass {
         this.deviceBuffer_renderElementsInfo.destroy();
         this.deviceBuffer_renderElementsInfo = LayaGL.renderDeviceFactory.createDeviceBuffer(EDeviceBufferUsage.STORAGE | EDeviceBufferUsage.COPY_DST | EDeviceBufferUsage.COPY_SRC) as WebGPUDeviceBuffer;
         this.deviceBuffer_renderElementsInfo.setDataLength(this._maxRenderElementCount * 2 * 4);
+        let oldBuffer = this.buffer_renderElementsInfo;
         this.buffer_renderElementsInfo = new Uint32Array(this._maxRenderElementCount * 2);//element vec2 Array (x:RenderNodeIdnex,yOneBatchStart)
+        this.buffer_renderElementsInfo.set(oldBuffer, 0);
 
         this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("instanceIDBuffer"), this.deviceBuffer_instanceID);
         this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("elementsInfoBuffer"), this.deviceBuffer_renderElementsInfo);
@@ -357,8 +360,8 @@ export class BatchCullPass {
         if (this.bufferUpdate_InstanceData.x <= this.bufferUpdate_InstanceData.y) {
             this.deviceBuffer_InstanceData.setData(
                 this.buffer_InstanceData,
-                this.bufferUpdate_InstanceData.x *this._wholeInsStride* 4,
-                this.bufferUpdate_InstanceData.x ** 4,
+                this.bufferUpdate_InstanceData.x * this._wholeInsStride * 4,
+                this.bufferUpdate_InstanceData.x * this._wholeInsStride * 4,
                 (this.bufferUpdate_InstanceData.y + 1 - this.bufferUpdate_InstanceData.x) * this._wholeInsStride * 4
             );
             this.bufferUpdate_InstanceData.x = LargeData;
@@ -368,6 +371,18 @@ export class BatchCullPass {
 
 
     private _renderUpdatePre() {
+        //更新IndirectDrawBuffer
+        if (this.bufferUpdate_IndirectDrawBuffer.x <= this.bufferUpdate_IndirectDrawBuffer.y) {
+            this.deviceBuffer_IndirectDrawBuffer.setData(
+                this.buffer_IndirectDrawBuffer,
+                this.bufferUpdate_IndirectDrawBuffer.x * 4,
+                this.bufferUpdate_IndirectDrawBuffer.x * 4,
+                (this.bufferUpdate_IndirectDrawBuffer.y + 1 - this.bufferUpdate_IndirectDrawBuffer.x) * 4
+            );
+            this.bufferUpdate_InstanceData.x = LargeData;
+            this.bufferUpdate_InstanceData.y = -LargeData;
+        }
+
         if (!this.needUpdateElemenetIndex)
             return;
         //更新UpdateRender的问题
@@ -392,16 +407,7 @@ export class BatchCullPass {
         this.deviceBuffer_batchPosBuffer.setData(this.batchPosBuffer, 0, 0, elements.length * 4);
         this.deviceBuffer_renderElementsInfo.setData(this.buffer_renderElementsInfo, 0, 0, this._cullElementCount * 2 * 4);
 
-        if (this.bufferUpdate_IndirectDrawBuffer.x <= this.bufferUpdate_IndirectDrawBuffer.y) {
-            this.deviceBuffer_IndirectDrawBuffer.setData(
-                this.buffer_IndirectDrawBuffer,
-                this.bufferUpdate_IndirectDrawBuffer.x * 4,
-                this.bufferUpdate_IndirectDrawBuffer.x * 4,
-                (this.bufferUpdate_IndirectDrawBuffer.y + 1 - this.bufferUpdate_IndirectDrawBuffer.x) * 4
-            );
-            this.bufferUpdate_InstanceData.x = LargeData;
-            this.bufferUpdate_InstanceData.y = -LargeData;
-        }
+
     }
 
 

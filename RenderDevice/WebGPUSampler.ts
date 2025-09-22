@@ -37,6 +37,7 @@ export interface WebGPUSamplerParams {
 }
 
 export class WebGPUSampler {
+    static _idCounter: number = 0;
     static pointer_wrapU: number = 0;
     static pointer_wrapV: number = 2;
     static pointer_wrapW: number = 4;
@@ -49,7 +50,7 @@ export class WebGPUSampler {
     private _descriptor: GPUSamplerDescriptor
     source: GPUSampler;
 
-    globalId: number;
+    globalId: number = WebGPUSampler._idCounter++;
     objectName: string = 'WebGPUSamper';
 
     constructor(obj: WebGPUSamplerParams) {

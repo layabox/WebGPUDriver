@@ -300,8 +300,9 @@ export class WebGPURenderGeometry implements IRenderGeometryElement {
                         triangles += (count - 2) * instanceCount;
                         enc.draw(count, instanceCount, start, 0);
                     }
-                    LayaGL.statAgent.recordCTData(StatElement.CT_Instancing_DrawCall, _drawArrayInfo.length);
+
                     drawCount = this._drawArrayInfo.length / 2;
+                    LayaGL.statAgent.recordCTData(StatElement.CT_Instancing_DrawCall, drawCount);
                 }
                 break;
             case DrawType.DrawElementInstance:
