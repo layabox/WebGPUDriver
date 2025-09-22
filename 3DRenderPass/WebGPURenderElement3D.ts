@@ -95,7 +95,7 @@ export class WebGPURenderElement3D implements IRenderElement3D, IRenderPipelineI
     protected _cacheMatDepthStencilID: string;
     protected _cacheMatCullMode: CullMode;
 
-
+    customData: any;
 
     public get materialShaderData(): WebGPUShaderData {
         return this._materialShaderData;

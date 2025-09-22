@@ -67,7 +67,7 @@ export class WebGPUDeviceBuffer implements IDeviceBuffer, IGPUBuffer {
         return this._GPUBindGroupEntry;
     }
 
-    setData(buffer: ArrayBuffer, bufferOffset: number, dataStartIndex: number, dataCount: number): void {
+    setData(buffer: ArrayBuffer | ArrayBufferView, bufferOffset: number, dataStartIndex: number, dataCount: number): void {
         const needSubData: boolean = dataStartIndex !== 0 || dataCount !== Number.MAX_SAFE_INTEGER;
         if (needSubData) {
             this._buffer.setDataEx(buffer, dataStartIndex, dataCount, bufferOffset);

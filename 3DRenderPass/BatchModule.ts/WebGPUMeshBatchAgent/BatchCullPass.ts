@@ -1,0 +1,491 @@
+import { Plane } from "../../../../../d3/math/Plane";
+import { CameraCullInfo, ShadowCullInfo } from "../../../../../d3/shadowMap/ShadowSliceData";
+import { LayaGL } from "../../../../../layagl/LayaGL";
+import { Vector2 } from "../../../../../maths/Vector2";
+import { Vector3 } from "../../../../../maths/Vector3";
+import { Vector4 } from "../../../../../maths/Vector4";
+import { Shader3D } from "../../../../../RenderEngine/RenderShader/Shader3D";
+import { SingletonList } from "../../../../../utils/SingletonList";
+import { Stat } from "../../../../../utils/Stat";
+import { CullMode } from "../../../../DriverDesign/3DRenderPass/IBatchModuleAgent";
+import { ComputeCommandBuffer } from "../../../../DriverDesign/RenderDevice/ComputeShader/ComputeCommandBuffer";
+import { ComputeShader } from "../../../../DriverDesign/RenderDevice/ComputeShader/ComputeShader";
+import { EDeviceBufferUsage } from "../../../../DriverDesign/RenderDevice/IDeviceBuffer";
+import { ShaderData } from "../../../../DriverDesign/RenderDevice/ShaderData";
+import { IDefineDatas } from "../../../../RenderModuleData/Design/IDefineDatas";
+import { WebGPUDeviceBuffer } from "../../../RenderDevice/compute/WebGPUStorageBuffer";
+import { WebGPUBaseRenderNode } from "../../WebGPUBaseRenderNode";
+import { renderNodeCustomData, SingleLeakList, WebGPUBatch_CullDataSet, WebGPUBatchQueue } from "./BatchDataUtil";
+import { OneBatchMark } from "./OneBatchMark";
+import { WebGPUMeshBathShaderInit } from "./WebGPUMeshBathShaderInit";
+const LargeData: number = 100000000;
+
+
+
+
+//用来一个合批数据
+export class BatchCullPass {
+    static CULLING_WORKGROUP_SIZE = 64;
+    oneBatchMarks: SingleLeakList<OneBatchMark> = new SingleLeakList();
+    renderNodes: SingleLeakList<WebGPUBaseRenderNode> = new SingleLeakList();
+
+    deviceBuffer_CullInfos: WebGPUDeviceBuffer; //{aabbBoundbox  renderRange,renderLayer,canCastShadow}
+    bufferUpdate_CullNodes: Vector2 = new Vector2(LargeData, -LargeData);
+    buffer_CullNodes: Float32Array;
+    buffer_CullNodes_uint32: Uint32Array;
+
+    deviceBuffer_InstanceData: WebGPUDeviceBuffer;//{worldMatrix,Lightmap,customDatas}Array
+    bufferUpdate_InstanceData: Vector2 = new Vector2(LargeData, -LargeData);
+    buffer_InstanceData: Float32Array;
+
+    //裁剪结果
+    deviceBuffer_CullResourse: WebGPUDeviceBuffer;
+
+    //IndirectDraw Geometry Buffer 裁剪和drawGeometry的时候使用 
+    // 分给OneBatch来填写
+    // struct IndirectArgs {
+    //   drawCount: u32,
+    //   instanceCount: atomic<u32>,//instance渲染几个
+    //   reserved0: u32,
+    //   reserved1: u32,
+    //   reserved2: u32,
+    // }
+    deviceBuffer_IndirectDrawBuffer: WebGPUDeviceBuffer;
+    bufferUpdate_IndirectDrawBuffer: Vector2 = new Vector2(LargeData, -LargeData);
+    buffer_IndirectDrawBuffer: Uint32Array;//Instance的ID存储在这里
+
+    deviceBuffer_instanceID: WebGPUDeviceBuffer;//gpu 更新
+
+    deviceBuffer_renderElementsInfo: WebGPUDeviceBuffer;
+    bufferUpdate_renderElementsInfo: Vector2 = new Vector2(LargeData, -LargeData);
+    buffer_renderElementsInfo: Uint32Array;//element vec2 Array (x:RenderNodeIdnex,yOneBatchStart)
+
+    deviceBuffer_batchPosBuffer: WebGPUDeviceBuffer//batch Element Pos
+    batchPosBuffer: Uint32Array;
+
+
+    private _worldParamsOffset: number;
+    private _wholeInsStride: number;
+
+    private _wholeCullStride: number;
+
+    needUpdateElemenetIndex: boolean;
+    private _cullElementCount = 0;
+
+
+
+    private _cullPlaneData: Float32Array;
+    private _cullPlaneData_Uint32: Uint32Array;
+    private maxCullPlane: number = 5;
+    static OneCullNeedFloatCount: number = 6 * 8;//6个plane  1个v4 position  1个v4 uint RenderLayer
+
+    //compute Compute data
+    private _cullShaderList: ShaderData[] = [];
+    private _getResoultShaderList: ShaderData[] = [];
+
+
+    private _cullShaderData: ShaderData;
+    private _deviceBufferShaderData: ShaderData;
+    private _computeShader: ComputeShader;
+    private _computeCommandBuffer: ComputeCommandBuffer;
+    private _shaderDefine: IDefineDatas;
+    private _dispartchParams: Vector3 = new Vector3();
+
+    //get cull Info
+    private _getCullInfoCommandBuffer: ComputeCommandBuffer;
+    private _getCullResoultShader: ComputeShader;
+    private _getResoultShaderData: ShaderData;
+
+
+    constructor() {
+        this._computeShader = WebGPUMeshBathShaderInit.cullComputeShader;
+        this._getCullResoultShader = WebGPUMeshBathShaderInit.getCullResoultComputeShader;
+        this._configStructDataOffset();
+        this._createBufferAndData();
+        this._initComputeShader();
+
+    }
+
+
+
+    private _maxRenderNodeCount: number = 50000;
+    private _extendRenderNodeCount: number = 1000;
+    private _maxRenderElementCount: number = 50000;
+    private _extendELementNodeCount: number = 1000;
+    private _maxBatchCount: number = 1000;
+    private _extendBatchCount: 100;
+    _deviceBufferChange: number = 0;
+
+    private _createBufferAndData() {
+        //_maxRenderNodeCount
+        let floatCount = this._maxRenderNodeCount * this._wholeCullStride;
+        this.deviceBuffer_CullInfos = LayaGL.renderDeviceFactory.createDeviceBuffer(EDeviceBufferUsage.STORAGE | EDeviceBufferUsage.COPY_DST | EDeviceBufferUsage.COPY_SRC) as WebGPUDeviceBuffer;
+        this.deviceBuffer_CullInfos.setDataLength(floatCount * 4);
+        this.buffer_CullNodes = new Float32Array(floatCount);
+        this.buffer_CullNodes_uint32 = new Uint32Array(this.buffer_CullNodes.buffer);
+
+        floatCount = this._maxRenderElementCount * this._wholeInsStride;
+        this.deviceBuffer_InstanceData = LayaGL.renderDeviceFactory.createDeviceBuffer(EDeviceBufferUsage.STORAGE | EDeviceBufferUsage.COPY_DST | EDeviceBufferUsage.COPY_SRC) as WebGPUDeviceBuffer;
+        this.deviceBuffer_InstanceData.setDataLength(floatCount * 4);
+        this.buffer_InstanceData = new Float32Array(floatCount);
+
+        //裁剪结果
+        this.deviceBuffer_CullResourse = LayaGL.renderDeviceFactory.createDeviceBuffer(EDeviceBufferUsage.STORAGE | EDeviceBufferUsage.COPY_DST) as WebGPUDeviceBuffer;
+        this.deviceBuffer_CullResourse.setDataLength(this._maxRenderNodeCount * 4);
+
+
+        //_maxBatchCount
+        this.deviceBuffer_IndirectDrawBuffer = LayaGL.renderDeviceFactory.createDeviceBuffer(EDeviceBufferUsage.INDIRECT | EDeviceBufferUsage.STORAGE | EDeviceBufferUsage.COPY_DST) as WebGPUDeviceBuffer;
+        this.deviceBuffer_IndirectDrawBuffer.setDataLength(this._maxBatchCount * 5 * 4);
+        this.buffer_IndirectDrawBuffer = new Uint32Array(this._maxBatchCount * 5 * 4);//Instance的ID存储在这里
+
+        this.deviceBuffer_batchPosBuffer = LayaGL.renderDeviceFactory.createDeviceBuffer(EDeviceBufferUsage.INDIRECT | EDeviceBufferUsage.STORAGE | EDeviceBufferUsage.COPY_DST) as WebGPUDeviceBuffer;
+        this.deviceBuffer_batchPosBuffer.setDataLength(this._maxBatchCount * 4);
+        this.batchPosBuffer = new Uint32Array(this._maxBatchCount);
+
+        //this._maxRenderElementCount
+        this.deviceBuffer_instanceID = LayaGL.renderDeviceFactory.createDeviceBuffer(EDeviceBufferUsage.STORAGE | EDeviceBufferUsage.COPY_DST | EDeviceBufferUsage.COPY_SRC) as WebGPUDeviceBuffer;
+        this.deviceBuffer_instanceID.setDataLength(this._maxRenderElementCount * 4);
+
+        this.deviceBuffer_renderElementsInfo = LayaGL.renderDeviceFactory.createDeviceBuffer(EDeviceBufferUsage.STORAGE | EDeviceBufferUsage.COPY_DST | EDeviceBufferUsage.COPY_SRC) as WebGPUDeviceBuffer;
+        this.deviceBuffer_renderElementsInfo.setDataLength(this._maxRenderElementCount * 2 * 4);
+        this.buffer_renderElementsInfo = new Uint32Array(this._maxRenderElementCount * 2);//element vec2 Array (x:RenderNodeIdnex,yOneBatchStart)
+        this._deviceBufferChange = Stat.loopCount;
+
+    }
+
+    private _extendRenderNodeBuffer(count: number) {
+        this._maxRenderNodeCount = ((count / this._extendRenderNodeCount) | 0) * this._extendRenderNodeCount;
+
+        //_maxRenderNodeCount
+        let floatCount = this._maxRenderNodeCount * this._wholeCullStride;
+        this.deviceBuffer_CullInfos.destroy();
+        this.deviceBuffer_CullInfos = LayaGL.renderDeviceFactory.createDeviceBuffer(EDeviceBufferUsage.STORAGE | EDeviceBufferUsage.COPY_DST | EDeviceBufferUsage.COPY_SRC) as WebGPUDeviceBuffer;
+        this.deviceBuffer_CullInfos.setDataLength(floatCount * 4);
+        let oldBuffer = this.buffer_CullNodes;
+        this.buffer_CullNodes = new Float32Array(floatCount);
+        this.buffer_CullNodes_uint32 = new Uint32Array(this.buffer_CullNodes.buffer);
+        this.buffer_CullNodes.set(oldBuffer, 0);
+        this.bufferUpdate_CullNodes.x = 0;
+        this.bufferUpdate_CullNodes.y = this._maxRenderNodeCount - 1;
+
+        floatCount = this._maxRenderElementCount * this._wholeInsStride;
+        this.deviceBuffer_InstanceData.destroy();
+        this.deviceBuffer_InstanceData = LayaGL.renderDeviceFactory.createDeviceBuffer(EDeviceBufferUsage.STORAGE | EDeviceBufferUsage.COPY_DST | EDeviceBufferUsage.COPY_SRC) as WebGPUDeviceBuffer;
+        this.deviceBuffer_InstanceData.setDataLength(floatCount * 4);
+        oldBuffer = this.buffer_InstanceData;
+        this.buffer_InstanceData = new Float32Array(floatCount);
+        this.buffer_InstanceData.set(oldBuffer, 0);
+        this.bufferUpdate_InstanceData.x = 0;
+        this.bufferUpdate_InstanceData.y = this._maxRenderNodeCount - 1;
+
+        //裁剪结果
+        this.deviceBuffer_CullResourse.destroy();
+        this.deviceBuffer_CullResourse = LayaGL.renderDeviceFactory.createDeviceBuffer(EDeviceBufferUsage.STORAGE | EDeviceBufferUsage.COPY_DST) as WebGPUDeviceBuffer;
+        this.deviceBuffer_CullResourse.setDataLength(this._maxRenderNodeCount * 4);
+
+        this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("cullInfoDatas"), this.deviceBuffer_CullInfos);
+        this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("instanceDatas"), this.deviceBuffer_InstanceData);
+        this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("cullResourt"), this.deviceBuffer_CullResourse);
+
+        this._deviceBufferChange = Stat.loopCount;
+    }
+
+    private _extendBatchCountBuffer(count: number) {
+        //_maxBatchCount
+
+        this._maxBatchCount = ((count / this._extendBatchCount) | 0) * this._extendBatchCount;
+        this.deviceBuffer_IndirectDrawBuffer.destroy();
+        this.deviceBuffer_IndirectDrawBuffer = LayaGL.renderDeviceFactory.createDeviceBuffer(EDeviceBufferUsage.INDIRECT | EDeviceBufferUsage.STORAGE | EDeviceBufferUsage.COPY_DST) as WebGPUDeviceBuffer;
+        this.deviceBuffer_IndirectDrawBuffer.setDataLength(this._maxBatchCount * 5 * 4);
+        let oldBuffer = this.buffer_IndirectDrawBuffer;
+        this.buffer_IndirectDrawBuffer = new Uint32Array(this._maxBatchCount * 5 * 4);//Instance的ID存储在这里
+        this.buffer_IndirectDrawBuffer.set(oldBuffer, 0);
+        this.bufferUpdate_IndirectDrawBuffer.x = 0;
+        this.bufferUpdate_IndirectDrawBuffer.y = this._maxBatchCount - 1;
+
+        this.deviceBuffer_batchPosBuffer.destroy();
+        this.deviceBuffer_batchPosBuffer = LayaGL.renderDeviceFactory.createDeviceBuffer(EDeviceBufferUsage.INDIRECT | EDeviceBufferUsage.STORAGE | EDeviceBufferUsage.COPY_DST) as WebGPUDeviceBuffer;
+        this.deviceBuffer_batchPosBuffer.setDataLength(this._maxBatchCount * 4);
+        oldBuffer = this.batchPosBuffer;
+        this.batchPosBuffer = new Uint32Array(this._maxBatchCount);
+        this.batchPosBuffer.set(oldBuffer, 0);
+
+        this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("indirectArgs"), this.deviceBuffer_IndirectDrawBuffer);
+        this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("batchPosBuffer"), this.deviceBuffer_batchPosBuffer);
+
+        this._deviceBufferChange = Stat.loopCount;
+    }
+
+    private _extendRenderELementCountBuffer(count: number) {
+        this._maxRenderElementCount = ((count / this._extendELementNodeCount) | 0) * this._extendELementNodeCount;
+        //this._maxRenderElementCount
+        this.deviceBuffer_instanceID.destroy();
+        this.deviceBuffer_instanceID = LayaGL.renderDeviceFactory.createDeviceBuffer(EDeviceBufferUsage.STORAGE | EDeviceBufferUsage.COPY_DST | EDeviceBufferUsage.COPY_SRC) as WebGPUDeviceBuffer;
+        this.deviceBuffer_instanceID.setDataLength(this._maxRenderElementCount * 4);
+
+        this.deviceBuffer_renderElementsInfo.destroy();
+        this.deviceBuffer_renderElementsInfo = LayaGL.renderDeviceFactory.createDeviceBuffer(EDeviceBufferUsage.STORAGE | EDeviceBufferUsage.COPY_DST | EDeviceBufferUsage.COPY_SRC) as WebGPUDeviceBuffer;
+        this.deviceBuffer_renderElementsInfo.setDataLength(this._maxRenderElementCount * 2 * 4);
+        this.buffer_renderElementsInfo = new Uint32Array(this._maxRenderElementCount * 2);//element vec2 Array (x:RenderNodeIdnex,yOneBatchStart)
+
+        this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("instanceIDBuffer"), this.deviceBuffer_instanceID);
+        this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("elementsInfoBuffer"), this.deviceBuffer_renderElementsInfo);
+
+        this._deviceBufferChange = Stat.loopCount;
+    }
+
+    private _initComputeShader() {
+        this._cullPlaneData = new Float32Array(BatchCullPass.OneCullNeedFloatCount * this.maxCullPlane)
+        this._cullPlaneData_Uint32 = new Uint32Array(this._cullPlaneData.buffer);
+        this._computeCommandBuffer = new ComputeCommandBuffer();
+        this._cullShaderData = LayaGL.renderDeviceFactory.createShaderData();
+
+        this._cullShaderList.length = 2;
+        this._cullShaderList[0] = this._cullShaderData;
+
+        //this._computeShader =   TODO;
+        let shaderData1 = this._deviceBufferShaderData = LayaGL.renderDeviceFactory.createShaderData();
+        this._cullShaderList[1] = shaderData1;
+        this._setDeviceBuffer();
+        this._shaderDefine = LayaGL.unitRenderModuleDataFactory.createDefineDatas();
+
+        this._getCullInfoCommandBuffer = new ComputeCommandBuffer();
+        this._getResoultShaderData = LayaGL.renderDeviceFactory.createShaderData();
+        this._getResoultShaderList.length = 2;
+        this._getResoultShaderList[0] = this._getResoultShaderData;
+        this._getResoultShaderList[1] = shaderData1;
+    }
+
+    private _setDeviceBuffer() {
+        this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("cullInfoDatas"), this.deviceBuffer_CullInfos);
+        this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("instanceDatas"), this.deviceBuffer_InstanceData);
+        this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("cullResourt"), this.deviceBuffer_CullResourse);
+        this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("indirectArgs"), this.deviceBuffer_IndirectDrawBuffer);
+        this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("batchPosBuffer"), this.deviceBuffer_batchPosBuffer);
+        this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("instanceIDBuffer"), this.deviceBuffer_instanceID);
+        this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("elementsInfoBuffer"), this.deviceBuffer_renderElementsInfo);
+
+    }
+
+
+    private _configStructDataOffset() {
+        //cull
+        this._wholeCullStride = 12; //bounds 8 float，layer shadowCast 2 uint32 ,2Uint32 null
+
+        //instance
+        this._worldParamsOffset = 20;
+        this._wholeInsStride = 24;//matrix 16 lightmapOffset 4 customData 4
+    }
+
+    addNode(insCullInfo: WebGPUBaseRenderNode): number {
+        let index = this.renderNodes.add(insCullInfo);
+        (insCullInfo.customData as renderNodeCustomData).cullPassIndex = index;
+        return index;
+    }
+
+    removeNode(insCullInfo: WebGPUBaseRenderNode) {
+        if (this.renderNodes.indexof(insCullInfo) != -1) {
+            this.renderNodes.remove(insCullInfo);
+        }
+        return;
+    }
+
+    hasNode(insCullInfo: WebGPUBaseRenderNode): boolean {
+        return this.renderNodes.indexof(insCullInfo) != -1;
+    }
+
+
+
+    updateData(nodes: SingletonList<WebGPUBaseRenderNode>) {
+        if (nodes.length == 0)
+            return;
+        //更新RenderNode 增加 减少 移动的Buffer 或者数据改动的buffer
+        let elements = nodes.elements;
+        let node: WebGPUBaseRenderNode;
+        let nodeData: renderNodeCustomData;
+        let min = LargeData;
+        let max = 0;
+        if (this.renderNodes.elements.length > this._maxRenderNodeCount) {
+            this._extendRenderNodeBuffer(this.renderNodes.elements.length);
+        }
+        for (var i = 0, n = nodes.length; i < n; i++) {
+            node = elements[i];
+            nodeData = node.customData;
+            let cullPassIndex = nodeData.cullPassIndex;
+            min = min < cullPassIndex ? min : cullPassIndex;
+            max = max > cullPassIndex ? max : cullPassIndex;
+            //cullData update
+            let cullDataIndex = cullPassIndex * this._wholeCullStride;
+            let boundMax = node.bounds.getMax();
+            let boundMin = node.bounds.getMin();
+            this.buffer_CullNodes[cullDataIndex] = boundMin.x;
+            this.buffer_CullNodes[cullDataIndex + 1] = boundMin.y;
+            this.buffer_CullNodes[cullDataIndex + 2] = boundMin.z;
+            this.buffer_CullNodes[cullDataIndex + 3] = 0;//TODO
+            this.buffer_CullNodes[cullDataIndex + 4] = boundMax.x;
+            this.buffer_CullNodes[cullDataIndex + 5] = boundMax.y;
+            this.buffer_CullNodes[cullDataIndex + 6] = boundMax.z;
+            this.buffer_CullNodes[cullDataIndex + 7] = 1000;//TODO
+            this.buffer_CullNodes_uint32[cullDataIndex + 8] = node.layer;
+            this.buffer_CullNodes_uint32[cullDataIndex + 9] = node.castShadow ? 1 : 0;
+
+            //instanceData update
+            let instanceIndex = cullPassIndex * this._wholeInsStride;
+            this.buffer_InstanceData.set(node.transform.worldMatrix.elements, instanceIndex);
+            //TODO lightmap set
+            node._worldParams.writeTo(this.buffer_InstanceData, instanceIndex + this._worldParamsOffset);
+        }
+        this.bufferUpdate_CullNodes.x = Math.min(this.bufferUpdate_CullNodes.x, min);
+        this.bufferUpdate_CullNodes.y = Math.max(this.bufferUpdate_CullNodes.y, max);
+
+        this.bufferUpdate_InstanceData.x = Math.min(this.bufferUpdate_CullNodes.x, min);
+        this.bufferUpdate_InstanceData.y = Math.max(this.bufferUpdate_CullNodes.y, max);
+
+        //update Cull GPU Buffer
+        if (this.bufferUpdate_CullNodes.x <= this.bufferUpdate_CullNodes.y) {
+            this.deviceBuffer_CullInfos.setData(
+                this.buffer_CullNodes,
+                this.bufferUpdate_CullNodes.x * this._wholeCullStride * 4,
+                this.bufferUpdate_CullNodes.x * this._wholeCullStride * 4,
+                (this.bufferUpdate_CullNodes.y + 1 - this.bufferUpdate_CullNodes.x) * this._wholeCullStride * 4
+            );
+            this.bufferUpdate_CullNodes.x = LargeData;
+            this.bufferUpdate_CullNodes.y = -LargeData;
+        }
+        //update Ins GPU Buffer
+        if (this.bufferUpdate_InstanceData.x <= this.bufferUpdate_InstanceData.y) {
+            this.deviceBuffer_InstanceData.setData(
+                this.buffer_InstanceData,
+                this.bufferUpdate_InstanceData.x *this._wholeInsStride* 4,
+                this.bufferUpdate_InstanceData.x ** 4,
+                (this.bufferUpdate_InstanceData.y + 1 - this.bufferUpdate_InstanceData.x) * this._wholeInsStride * 4
+            );
+            this.bufferUpdate_InstanceData.x = LargeData;
+            this.bufferUpdate_InstanceData.y = -LargeData;
+        }
+    }
+
+
+    private _renderUpdatePre() {
+        if (!this.needUpdateElemenetIndex)
+            return;
+        //更新UpdateRender的问题
+        this.needUpdateElemenetIndex = false;
+        let elements = this.oneBatchMarks.elements;
+        let elementCount = 0;
+        if (elements.length > this._maxBatchCount) {
+            this._extendBatchCountBuffer(elements.length);
+        }
+        for (var i = 0; i < elements.length; i++) {
+            let oneBatch = elements[i];
+            if (oneBatch.canBatch) {
+                this.batchPosBuffer[i] = elementCount;
+                if (elementCount + oneBatch.elementCount > this._maxRenderElementCount) {
+                    this._extendRenderELementCountBuffer(elementCount + oneBatch.elementCount);
+                }
+                oneBatch._updateElementBuffer(elementCount);
+                elementCount += oneBatch.elementCount;
+            }
+        }
+        this._cullElementCount = elementCount;
+        this.deviceBuffer_batchPosBuffer.setData(this.batchPosBuffer, 0, 0, elements.length * 4);
+        this.deviceBuffer_renderElementsInfo.setData(this.buffer_renderElementsInfo, 0, 0, this._cullElementCount * 2 * 4);
+
+        if (this.bufferUpdate_IndirectDrawBuffer.x <= this.bufferUpdate_IndirectDrawBuffer.y) {
+            this.deviceBuffer_IndirectDrawBuffer.setData(
+                this.buffer_IndirectDrawBuffer,
+                this.bufferUpdate_IndirectDrawBuffer.x * 4,
+                this.bufferUpdate_IndirectDrawBuffer.x * 4,
+                (this.bufferUpdate_IndirectDrawBuffer.y + 1 - this.bufferUpdate_IndirectDrawBuffer.x) * 4
+            );
+            this.bufferUpdate_InstanceData.x = LargeData;
+            this.bufferUpdate_InstanceData.y = -LargeData;
+        }
+    }
+
+
+    setCullingCamera(cameraCullInfo: CameraCullInfo[], directLightCullInfo: ShadowCullInfo[], spotCullInfo: CameraCullInfo[]) {
+        WebGPUBatch_CullDataSet.fillCameraCullData(cameraCullInfo[0], 0, this._cullPlaneData, this._cullPlaneData_Uint32);
+        for (var i = 0; i < 4; i++) {
+            let index = (i + 1) * BatchCullPass.OneCullNeedFloatCount;
+            if (!directLightCullInfo[i]) {
+                WebGPUBatch_CullDataSet.fillNOCullData(index, this._cullPlaneData_Uint32);
+            } else {
+                WebGPUBatch_CullDataSet.fillDirCullData(directLightCullInfo[i], index, this._cullPlaneData, this._cullPlaneData_Uint32);
+            }
+        }
+        if (!spotCullInfo[0]) {
+            WebGPUBatch_CullDataSet.fillNOCullData(5 * BatchCullPass.OneCullNeedFloatCount, this._cullPlaneData_Uint32);
+        } else {
+            WebGPUBatch_CullDataSet.fillSpotCullData(spotCullInfo[0], 5 * BatchCullPass.OneCullNeedFloatCount, this._cullPlaneData, this._cullPlaneData_Uint32);
+        }
+
+        this._cullShaderData.setBuffer(Shader3D.propertyNameToID("u_CullInfos"), this._cullPlaneData);
+    }
+
+
+    applyComputeCull() {
+        //更新每个Batch有多少个Instance的Buffer
+        this._renderUpdatePre();
+        //进行ComputeShader裁剪  一次裁剪 得到所有裁剪结果
+        this._dispartchParams.set(Math.ceil(this.renderNodes.elements.length / BatchCullPass.CULLING_WORKGROUP_SIZE), 1, 1);
+
+        this._cullShaderData.setInt(Shader3D.propertyNameToID("u_computeMaxID"), this.renderNodes.elements.length);
+        this._computeCommandBuffer.addDispatchCommand(this._computeShader, "computeMain", this._shaderDefine, this._cullShaderList, this._dispartchParams);
+        this._computeCommandBuffer.executeCMDs();
+        this._computeCommandBuffer.clearCMDs();
+    }
+
+    private _getResultParamsArray: Uint32Array = new Uint32Array(8);
+    appendRenderELement(cullMode: CullMode, cullInfoIndex: number, batchQueue: WebGPUBatchQueue, cullData: any) {
+
+        if (this._cullElementCount == 0)
+            return;
+        let bitOffset;
+        let isShadow: boolean;
+        switch (cullMode) {
+            case CullMode.Camera:
+                bitOffset = 0;
+                isShadow = false;
+                break;
+            case CullMode.DirectLight:
+                bitOffset = 1 + cullInfoIndex;
+                isShadow = true;
+                break;
+            case CullMode.Spot:
+                bitOffset = 5;
+                isShadow = true
+        }
+        this._getResultParamsArray[0] = this.oneBatchMarks.elements.length;
+        this._getResultParamsArray[1] = this._cullElementCount;
+        this._getResultParamsArray[2] = bitOffset;
+        // v4.se(this.oneBatchMarks.elements.length, this._cullElementCount, bitOffset,   this._getResultParamsArray);////x:max batchCount y:elementCount z:cullobitData  
+        this._getResoultShaderData.setBuffer(Shader3D.propertyNameToID("u_getResultParamsArray"), this._getResultParamsArray as any);
+        this._dispartchParams.set(Math.ceil(this.oneBatchMarks.elements.length / BatchCullPass.CULLING_WORKGROUP_SIZE), 1, 1);
+        this._getCullInfoCommandBuffer.addDispatchCommand(this._getCullResoultShader, "clearComputeMain", this._shaderDefine, this._getResoultShaderList, this._dispartchParams);
+        this._dispartchParams.set(Math.ceil(this._cullElementCount / BatchCullPass.CULLING_WORKGROUP_SIZE), 1, 1);
+        this._getCullInfoCommandBuffer.addDispatchCommand(this._getCullResoultShader, "getCullResoultComputeMain", this._shaderDefine, this._getResoultShaderList, this._dispartchParams);
+        this._getCullInfoCommandBuffer.executeCMDs();
+        this._getCullInfoCommandBuffer.clearCMDs();
+        for (var i = 0, n = this.oneBatchMarks.elements.length; i < n; i++) {
+            let batchMark = this.oneBatchMarks.elements[i];
+            if (batchMark.indexOfCullPass != -1 && batchMark.canBatch) {
+                if (batchMark.cullInsert(cullMode, cullData, isShadow)) {
+                    batchQueue.opaqueQueue.addRenderElement(batchMark.renderElement);
+                }
+            }
+        }
+    }
+
+
+    addOneBatchMark(oneBathMark: OneBatchMark) {
+        let index = this.oneBatchMarks.add(oneBathMark);
+        oneBathMark.indexOfCullPass = index;
+    }
+
+    removeOneBatchMark(oneBathMark: OneBatchMark) {
+        this.oneBatchMarks.remove(oneBathMark);
+        oneBathMark.indexOfCullPass = -1;
+    }
+}

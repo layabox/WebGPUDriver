@@ -24,6 +24,8 @@ export class WebGPUBaseRenderNode extends WebBaseRenderNode {
     declare protected _shaderData: WebGPUShaderData;
     declare protected _additionShaderData: Map<string, WebGPUShaderData>;
 
+    customData: any;
+
     public get shaderData() {
         return this._shaderData;
     }

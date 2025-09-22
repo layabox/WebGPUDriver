@@ -62,6 +62,8 @@ export class WebGPUUniformBufferDescriptor {
                 return "vec2f"
             case ShaderDataType.Vector3:
                 return "vec3f"
+            case ShaderDataType.Vector4u:
+                return "vec4u"
             case ShaderDataType.Vector4:
             case ShaderDataType.Color:
                 return "vec4f"
@@ -91,6 +93,7 @@ export class WebGPUUniformBufferDescriptor {
                 return 2;
             case ShaderDataType.Vector3:
                 return 3;
+            case ShaderDataType.Vector4u:
             case ShaderDataType.Vector4:
             case ShaderDataType.Color:
                 return 4;
@@ -144,7 +147,8 @@ export class WebGPUUniformBufferDescriptor {
             let tsc: TypedArrayConstructor = Float32Array;
             if (value.uniformtype == ShaderDataType.Int || value.uniformtype == ShaderDataType.Bool)
                 tsc = Int32Array;
-
+            if(value.uniformtype == ShaderDataType.Vector4u)
+                tsc = Uint32Array;
             if (value.arrayLength > 1) {
                 let info: Array<{ structKey: uniformInfo }> = infos[value.propertyName];
                 //第一个的offset  最后一个的offset+size

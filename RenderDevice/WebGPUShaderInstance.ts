@@ -97,7 +97,6 @@ export class WebGPUShaderInstance implements IShaderInstance {
                 noUseAttributeMap[key] = value;
             }
         }
-
         let useTexSet = new Set<string>();
         //如果是3D  只对set2（Node） 和set3（Material）的纹理进行剔除   如果剔除scene和camera 会产生大量的bindGroup
         //如果是2D  TODO  暂时先不做剔出

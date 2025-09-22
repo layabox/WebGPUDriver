@@ -18,6 +18,8 @@ import { WebBaseSpotRP } from "../../RenderModuleData/WebModuleData/3D/WebShadow
 import { WebDirCascadeShadowRP } from "../../RenderModuleData/WebModuleData/3D/WebShadowRP/WebDirCascadeShadowRP";
 import { WebGPUSetRenderData } from "../RenderDevice/WebGPUSetRenderData";
 import { WebGPUComputeCommandAppatchCMD, WebGPUSetShaderDefine } from "../RenderDevice/WebGPUSetShaderDefine";
+import { WebGPUMeshBathShaderInit } from "./BatchModule.ts/WebGPUMeshBatchAgent/WebGPUMeshBathShaderInit";
+import { WebGPUMeshRenderBatchAgent } from "./BatchModule.ts/WebGPUMeshRenderBatchAgent";
 import { WebGPUBaseRenderNode } from "./WebGPUBaseRenderNode";
 import { WebGPUBlitQuadCMDData } from "./WebGPURenderCMD/WebGPUBlitQuadCMDData";
 import { WebGPUDrawElementCMDData } from "./WebGPURenderCMD/WebGPUDrawElementCMDData";
@@ -33,7 +35,8 @@ WebBaseRenderNode.BaseRenderNodeClass = WebGPUBaseRenderNode;
  */
 export class WebGPU3DRenderPassFactory implements I3DRenderPassFactory {
     createMeshRenderBatchModule(): IBatchModuleAgent {
-        throw new NotImplementedError();
+        (!WebGPUMeshBathShaderInit.inited) && WebGPUMeshBathShaderInit.init();
+        return new WebGPUMeshRenderBatchAgent();
     }
     createRender3DProcess(): IRender3DProcess {
         let renderPass = new Web3DRenderPass();

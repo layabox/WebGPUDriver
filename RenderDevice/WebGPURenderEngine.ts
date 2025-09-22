@@ -355,6 +355,8 @@ export class WebGPURenderEngine extends EventDispatcher implements IRenderEngine
                 return this._device.limits.maxTextureDimension2D;
             case RenderParams.MAX_Texture_Image_Uint:
                 return 1024; //?
+            case RenderParams.MaxComputeElement:
+                return this._device.limits.maxComputeWorkgroupSizeX * this._device.limits.maxComputeWorkgroupsPerDimension;
         }
         return 0;
     }
