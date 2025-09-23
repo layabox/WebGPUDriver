@@ -27,7 +27,7 @@ export class WebGPUMeshBathShaderInit {
 
     static _createComputeShader() {
         let uniformMap = LayaGL.renderDeviceFactory.createGlobalUniformMap("BatchCull_CullInfos");
-        uniformMap.addShaderUniformArray(Shader3D.propertyNameToID("u_CullInfos"), "u_CullInfos", ShaderDataType.Vector4, BatchCullPass.OneCullNeedFloatCount);
+        uniformMap.addShaderUniformArray(Shader3D.propertyNameToID("u_CullInfos"), "u_CullInfos", ShaderDataType.Vector4, BatchCullPass.TotleCullNeedV4Count);
         uniformMap.addShaderUniform(Shader3D.propertyNameToID("u_computeMaxID"), "u_computeMaxID", ShaderDataType.Int);
 
         let uniformMap1 = LayaGL.renderDeviceFactory.createGlobalUniformMap("BatchCull_NodeInfo");

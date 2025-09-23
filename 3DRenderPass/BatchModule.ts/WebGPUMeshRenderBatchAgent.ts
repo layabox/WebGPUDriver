@@ -119,7 +119,8 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
                 recoard.batchMark.removeElement(recoard.renderElement);
             }
         }
-        this._cpuCullList.remove(renderNode);
+        this._checkCPUCullList.add(renderNode);
+
     }
 
     protected _changeBatchMark(renderNode: WebGPUBaseRenderNode) {
@@ -135,6 +136,7 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
         customData.batchRecoards = batchRecoards = [];
         let elements = renderNode.renderelements;
         customData.allBatch = true;
+        customData.hasBatch = false;
         for (var i = 0; i < elements.length; i++) {
             let recoard = new batchRecoard();
             batchRecoards.push(recoard);
@@ -172,20 +174,19 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
         for (var i = 0; i < this._checkCPUCullList.length; i++) {
             let node = elements[i];
             let customData = node.customData as renderNodeCustomData;
-            if (customData.hasBatch) {
-                let needcpuList = false;
-                for (var j = 0, m = customData.batchRecoards.length; j < m; j++) {
-                    let recoard = customData.batchRecoards[j];
-                    if (!recoard.canBatch || !recoard.batchMark.canBatch) {
+            let needcpuList = false;
+            if (this._baseRenderList.indexof(node) == -1) {
+                needcpuList = false;
+            } else {
+                for (var j = 0; j < customData.batchRecoards.length; j++) {
+                    let recoards = customData.batchRecoards[j];
+                    if (!recoards.canBatch || !recoards.batchMark.canBatch) {
                         needcpuList = true;
-                        continue;
                     }
                 }
-                if (needcpuList) {
-                    this._cpuCullList.add(node);
-                } else {
-                    this._cpuCullList.remove(node);
-                }
+            }
+            if (needcpuList) {
+                this._cpuCullList.add(node);
             } else {
                 this._cpuCullList.remove(node);
             }
@@ -198,6 +199,7 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
     protected _cullpassRun(context: WebGPURenderContext3D) {
         if (this._updateMark == context.cameraUpdateMask)
             return;
+        this._updateMark = context.cameraUpdateMask;
         this._checkBaseRenderNodeCullMode();
         let elemnts = this._changeElementBatchMark.elements;
         let length = this._changeElementBatchMark.length;
@@ -212,7 +214,7 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
             this._gpuCUllPass.updateData(this._changeInstanceData);
         }
         this._changeInstanceData.length = 0;
-        
+
         this._gpuCUllPass.setCullingCamera(this._cameraCullInfo, this._dirShadowCullInfo, this._spotCullInfo);
         //裁剪
         this._gpuCUllPass.applyComputeCull();
@@ -305,7 +307,7 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
 
 
     appendRenderElement(cullMode: CullMode, cullInfoIndex: number, context: WebGPURenderContext3D): IModuleAgentResource {
-        if (this._list.length > 0) {
+        if (this._list.length > 0 || this._checkCPUCullList.length > 0) {
             this._cullpassRun(context);
         }
         let moduleBatchQueue: WebGPUBatchQueue;
@@ -338,7 +340,4 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
     release(): void {
         throw new Error("Method not implemented.");
     }
-
-
-
 }

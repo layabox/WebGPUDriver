@@ -38,7 +38,7 @@ export class OneBatchMark {
 
     batchBoundBox: Bounds = new Bounds();//裁剪
     renderLayer: number;
-    castShadow: number;
+    castShadow: boolean = false;
 
     private _needCreateRenderElement = false;
     constructor(owner: BatchCullPass, agent: WebGPUMeshRenderBatchAgent) {
@@ -61,7 +61,7 @@ export class OneBatchMark {
             this.renderElement.geometry = this.renderGeometry as WebGPURenderGeometry;
             this._Geo_IndexCount = renderElement.geometry._drawElementInfo.elements[1];
             this._Geo_IndexOffset = renderElement.geometry._drawElementInfo.elements[0];
-
+            this.castShadow = renderElement.owner.castShadow;
 
         }
         this.renderElement.materialShaderData = renderElement.materialShaderData;
@@ -155,6 +155,7 @@ export class OneBatchMark {
         this.owner.buffer_renderElementsInfo.set(this._elementInfoArray, count * 2);
     }
 
+
     addElement(element: WebGPURenderElement3D): void {
         //batch 自身的Bound
         this.batchRenderList.add(element);
@@ -179,6 +180,9 @@ export class OneBatchMark {
             this.canBatch = false;
             this.owner.removeOneBatchMark(this);
             this.agent._checkCPUCullList.add(this.batchRenderList.elements[0].owner);
+            if (this.renderNode) {
+                this.renderNode.shaderData.removeDefine(WebGPUMeshBathShaderInit.SHADERDEFINE_GPU_INSTANCE);
+            }
         }
     }
 }

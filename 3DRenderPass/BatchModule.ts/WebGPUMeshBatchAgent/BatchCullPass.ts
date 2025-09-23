@@ -73,8 +73,8 @@ export class BatchCullPass {
     private _cullPlaneData: Float32Array;
     private _cullPlaneData_Uint32: Uint32Array;
     private maxCullPlane: number = 5;
-    static OneCullNeedFloatCount: number = 6 * 8;//6个plane  1个v4 position  1个v4 uint RenderLayer
-
+    static TotleCullNeedV4Count: number = 6 * 8;//6个plane  1个v4 position  1个v4 uint RenderLayer  所以是8个Vec4  总共六个裁剪视锥
+    static oneCullNeedFloatCount: number = 4 * 8;
     //compute Compute data
     private _cullShaderList: ShaderData[] = [];
     private _getResoultShaderList: ShaderData[] = [];
@@ -239,7 +239,7 @@ export class BatchCullPass {
     }
 
     private _initComputeShader() {
-        this._cullPlaneData = new Float32Array(BatchCullPass.OneCullNeedFloatCount * this.maxCullPlane)
+        this._cullPlaneData = new Float32Array(BatchCullPass.oneCullNeedFloatCount * this.maxCullPlane)
         this._cullPlaneData_Uint32 = new Uint32Array(this._cullPlaneData.buffer);
         this._computeCommandBuffer = new ComputeCommandBuffer();
         this._cullShaderData = LayaGL.renderDeviceFactory.createShaderData();
@@ -414,7 +414,7 @@ export class BatchCullPass {
     setCullingCamera(cameraCullInfo: CameraCullInfo[], directLightCullInfo: ShadowCullInfo[], spotCullInfo: CameraCullInfo[]) {
         WebGPUBatch_CullDataSet.fillCameraCullData(cameraCullInfo[0], 0, this._cullPlaneData, this._cullPlaneData_Uint32);
         for (var i = 0; i < 4; i++) {
-            let index = (i + 1) * BatchCullPass.OneCullNeedFloatCount;
+            let index = (i + 1) * BatchCullPass.oneCullNeedFloatCount;
             if (!directLightCullInfo[i]) {
                 WebGPUBatch_CullDataSet.fillNOCullData(index, this._cullPlaneData_Uint32);
             } else {
@@ -422,9 +422,9 @@ export class BatchCullPass {
             }
         }
         if (!spotCullInfo[0]) {
-            WebGPUBatch_CullDataSet.fillNOCullData(5 * BatchCullPass.OneCullNeedFloatCount, this._cullPlaneData_Uint32);
+            WebGPUBatch_CullDataSet.fillNOCullData(5 * BatchCullPass.oneCullNeedFloatCount, this._cullPlaneData_Uint32);
         } else {
-            WebGPUBatch_CullDataSet.fillSpotCullData(spotCullInfo[0], 5 * BatchCullPass.OneCullNeedFloatCount, this._cullPlaneData, this._cullPlaneData_Uint32);
+            WebGPUBatch_CullDataSet.fillSpotCullData(spotCullInfo[0], 5 * BatchCullPass.oneCullNeedFloatCount, this._cullPlaneData, this._cullPlaneData_Uint32);
         }
 
         this._cullShaderData.setBuffer(Shader3D.propertyNameToID("u_CullInfos"), this._cullPlaneData);

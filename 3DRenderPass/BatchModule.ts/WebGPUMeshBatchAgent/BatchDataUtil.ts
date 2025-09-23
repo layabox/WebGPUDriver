@@ -245,7 +245,7 @@ export class WebGPUBatch_CullDataSet {
                     for (let j = 0, len = elements.length; j < len; j++) {
                         element = elements[j];
                         let recoard = recoards[j];
-                        if (recoard.canBatch || recoard.batchMark.canBatch) {
+                        if (recoard.canBatch && recoard.batchMark.canBatch) {
                             continue;
                         }
                         if (element.materialRenderQueue < 2500)
@@ -280,7 +280,7 @@ export class WebGPUBatch_CullDataSet {
                     for (let j = 0, len = elements.length; j < len; j++) {
                         element = elements[j];
                         let recoard = recoards[j];
-                        if (recoard.canBatch || recoard.batchMark.canBatch) {
+                        if (recoard.canBatch && recoard.batchMark.canBatch) {
                             continue;
                         }
                         if (element.materialRenderQueue < 2500)
