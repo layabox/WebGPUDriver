@@ -96,7 +96,7 @@ export class BatchCullPass {
     //config
     private _maxRenderNodeCount: number = 5000;
     private _extendRenderNodeCount: number = 1000;
-    private _maxRenderElementCount: number = 500;
+    private _maxRenderElementCount: number = 5000;
     private _extendELementNodeCount: number = 1000;
     private _maxBatchCount: number = 1000;
     private _extendBatchCount: number = 100;

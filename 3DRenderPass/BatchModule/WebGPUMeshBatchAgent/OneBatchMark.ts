@@ -60,7 +60,7 @@ export class OneBatchMark {
 
             this.renderElement.geometry = this.renderGeometry as WebGPURenderGeometry;
             this._Geo_IndexCount = renderElement.geometry._drawElementInfo.elements[1];
-            this._Geo_IndexOffset = renderElement.geometry._drawElementInfo.elements[0];
+            this._Geo_IndexOffset = renderElement.geometry._drawElementInfo.elements[0] / geometry.gpuIndexByte;
             this.castShadow = renderElement.owner.castShadow;
 
         }
@@ -151,8 +151,12 @@ export class OneBatchMark {
                 this._elementInfoArray[index++] = this.indexOfCullPass;
             }
         }
+        if (count * 2 + this._elementInfoArray.length > this.owner.buffer_renderElementsInfo.length) {
+            this.owner.buffer_renderElementsInfo.set(this._elementInfoArray.slice(0, this.elementCount * 2), count * 2);
+        } else {
+            this.owner.buffer_renderElementsInfo.set(this._elementInfoArray, count * 2);
+        }
 
-        this.owner.buffer_renderElementsInfo.set(this._elementInfoArray, count * 2);
     }
 
 

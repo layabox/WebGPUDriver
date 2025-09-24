@@ -197,9 +197,9 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
     }
 
     protected _cullpassRun(context: WebGPURenderContext3D) {
-        if (this._updateMark == context.cameraUpdateMask)
+        if (this._updateMark == context.sceneUpdataMask)
             return;
-        this._updateMark = context.cameraUpdateMask;
+        this._updateMark = context.sceneUpdataMask;
         this._checkBaseRenderNodeCullMode();
         let elemnts = this._changeElementBatchMark.elements;
         let length = this._changeElementBatchMark.length;

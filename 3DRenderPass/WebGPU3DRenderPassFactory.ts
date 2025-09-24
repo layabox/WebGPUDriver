@@ -18,8 +18,8 @@ import { WebBaseSpotRP } from "../../RenderModuleData/WebModuleData/3D/WebShadow
 import { WebDirCascadeShadowRP } from "../../RenderModuleData/WebModuleData/3D/WebShadowRP/WebDirCascadeShadowRP";
 import { WebGPUSetRenderData } from "../RenderDevice/WebGPUSetRenderData";
 import { WebGPUComputeCommandAppatchCMD, WebGPUSetShaderDefine } from "../RenderDevice/WebGPUSetShaderDefine";
-import { WebGPUMeshBathShaderInit } from "./BatchModule.ts/WebGPUMeshBatchAgent/WebGPUMeshBathShaderInit";
-import { WebGPUMeshRenderBatchAgent } from "./BatchModule.ts/WebGPUMeshRenderBatchAgent";
+import { WebGPUMeshBathShaderInit } from "./BatchModule/WebGPUMeshBatchAgent/WebGPUMeshBathShaderInit";
+import { WebGPUMeshRenderBatchAgent } from "./BatchModule/WebGPUMeshRenderBatchAgent";
 import { WebGPUBaseRenderNode } from "./WebGPUBaseRenderNode";
 import { WebGPUBlitQuadCMDData } from "./WebGPURenderCMD/WebGPUBlitQuadCMDData";
 import { WebGPUDrawElementCMDData } from "./WebGPURenderCMD/WebGPUDrawElementCMDData";
