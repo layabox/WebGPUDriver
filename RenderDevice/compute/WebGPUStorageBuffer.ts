@@ -5,6 +5,7 @@ import { EDeviceBufferUsage, IDeviceBuffer } from '../../../DriverDesign/RenderD
 import { WebGPUBuffer } from '../WebGPUBuffer';
 import { WebGPURenderEngine } from '../WebGPURenderEngine';
 import { WebGPUShaderData } from '../WebGPUShaderData';
+import { WebGPUGlobal } from '../WebGPUStatis/WebGPUGlobal';
 import { WebGPUVertexBuffer } from '../WebGPUVertexBuffer';
 
 export interface IDeviceBufferCacheData {
@@ -20,7 +21,7 @@ export class WebGPUDeviceBuffer implements IDeviceBuffer, IGPUBuffer {
 
     objectName: string = "WebGPUDeviceBuffer";
 
-    globalId: number;
+    globalId: number = WebGPUGlobal.getId(this);
 
     constructor(type: EDeviceBufferUsage) {
         let usage = 0;
