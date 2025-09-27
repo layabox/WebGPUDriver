@@ -21,7 +21,7 @@ export class WebGPUMeshBathShaderInit {
         WebGPUMeshBathShaderInit.SHADERDEFINE_GPU_INSTANCE = Shader3D.getDefineByName("GPU_Storage_INSTANCE");
         this._createComputeShader();
         this._createClearCoumputeShader();
-        this._initRenderMap();
+        // this._initRenderMap();
         WebGPUMeshBathShaderInit.inited = true;
     }
 
@@ -47,10 +47,10 @@ export class WebGPUMeshBathShaderInit {
         uniformMap1.addShaderUniform(Shader3D.propertyNameToID("indirectArgs"), "indirectArgs", ShaderDataType.DeviceBuffer);
         uniformMap1.addShaderUniform(Shader3D.propertyNameToID("batchPosBuffer"), "batchPosBuffer", ShaderDataType.ReadOnlyDeviceBuffer);
         uniformMap1.addShaderUniform(Shader3D.propertyNameToID("cullResourt"), "cullResourt", ShaderDataType.ReadOnlyDeviceBuffer);
-        uniformMap1.addShaderUniform(Shader3D.propertyNameToID("instanceIDBuffer"), "instanceIDBuffer", ShaderDataType.DeviceBuffer);
         uniformMap1.addShaderUniform(Shader3D.propertyNameToID("elementsInfoBuffer"), "elementsInfoBuffer", ShaderDataType.ReadOnlyDeviceBuffer);
-
-
+         uniformMap1.addShaderUniform(Shader3D.propertyNameToID("instanceDatas"), "instanceDatas", ShaderDataType.ReadOnlyDeviceBuffer);
+         uniformMap1.addShaderUniform(Shader3D.propertyNameToID("worldinsDatas"), "worldinsDatas", ShaderDataType.DeviceBuffer);
+         uniformMap1.addShaderUniform(Shader3D.propertyNameToID("lightmapOffsetDatas"), "lightmapOffsetDatas", ShaderDataType.DeviceBuffer);
 
         WebGPUMeshBathShaderInit.getCullResoultComputeShader = ComputeShader.createComputeShader("getRenderResourt", getRenderResourt, [uniformMap, uniformMap1]);
     }

@@ -14,7 +14,7 @@ export interface IDeviceBufferCacheData {
 }
 
 export class WebGPUDeviceBuffer implements IDeviceBuffer, IGPUBuffer {
-    private _buffer: WebGPUBuffer;
+    _buffer: WebGPUBuffer;
     private _GPUBindGroupEntry: GPUBindGroupEntry;
     private _cacheShaderData: Map<WebGPUShaderData, number> = new Map();
     _destroyed: boolean = false;
@@ -23,7 +23,7 @@ export class WebGPUDeviceBuffer implements IDeviceBuffer, IGPUBuffer {
 
     globalId: number = WebGPUGlobal.getId(this);
 
-    constructor(type: EDeviceBufferUsage) {
+    constructor(type: EDeviceBufferUsage, usages: number = 0) {
         let usage = 0;
         usage |= (type & EDeviceBufferUsage.MAP_READ) ? GPUBufferUsage.MAP_READ : 0;
         usage |= (type & EDeviceBufferUsage.MAP_WRITE) ? GPUBufferUsage.MAP_WRITE : 0;
@@ -31,6 +31,7 @@ export class WebGPUDeviceBuffer implements IDeviceBuffer, IGPUBuffer {
         usage |= (type & EDeviceBufferUsage.COPY_DST) ? GPUBufferUsage.COPY_DST : 0;
         usage |= (type & EDeviceBufferUsage.STORAGE) ? GPUBufferUsage.STORAGE : 0;
         usage |= (type & EDeviceBufferUsage.INDIRECT) ? GPUBufferUsage.INDIRECT : 0;
+        usage |= (type & EDeviceBufferUsage.VERTEX) ? GPUBufferUsage.VERTEX : 0;
         this._buffer = new WebGPUBuffer(usage);
 
         LayaGL.statAgent.recordCountData(StatElement.C_DeviceBuffer, 1);

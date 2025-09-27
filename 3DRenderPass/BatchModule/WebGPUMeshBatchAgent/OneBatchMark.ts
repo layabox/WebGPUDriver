@@ -1,14 +1,12 @@
-import { Bounds } from "../../../../../d3/math/Bounds";
 import { Laya3DRender } from "../../../../../d3/RenderObjs/Laya3DRender";
 import { CameraCullInfo } from "../../../../../d3/shadowMap/ShadowSliceData";
 import { LayaGL } from "../../../../../layagl/LayaGL";
-import { Vector4 } from "../../../../../maths/Vector4";
 import { DrawType } from "../../../../../RenderEngine/RenderEnum/DrawType";
 import { MeshTopology } from "../../../../../RenderEngine/RenderEnum/RenderPologyMode";
-import { Shader3D } from "../../../../../RenderEngine/RenderShader/Shader3D";
 import { SingletonList } from "../../../../../utils/SingletonList";
 import { Stat } from "../../../../../utils/Stat";
 import { CullMode } from "../../../../DriverDesign/3DRenderPass/IBatchModuleAgent";
+import { BaseRenderType } from "../../../../RenderModuleData/Design/3D/I3DRenderModuleData";
 import { WebGPUBufferState } from "../../../RenderDevice/WebGPUBufferState";
 import { WebGPURenderGeometry } from "../../../RenderDevice/WebGPURenderGeometry";
 import { WebGPUBaseRenderNode } from "../../WebGPUBaseRenderNode";
@@ -16,8 +14,9 @@ import { WebGPURenderContext3D } from "../../WebGPURenderContext3D";
 import { WebGPURenderElement3D } from "../../WebGPURenderElement3D";
 import { WebGPUMeshRenderBatchAgent } from "../WebGPUMeshRenderBatchAgent";
 import { BatchCullPass } from "./BatchCullPass";
-import { renderNodeCustomData } from "./BatchDataUtil";
+import { renderNodeCustomData, WebGPUInstanceStateInfo, WebGPUMeshInstanceUtil } from "./BatchDataUtil";
 import { WebGPUMeshBathShaderInit } from "./WebGPUMeshBathShaderInit";
+import { WebGPUMeshInstanceRenderElement } from "./WebGPUMeshInstanceRenderElement";
 
 export class OneBatchMark {
     owner: BatchCullPass;
@@ -27,7 +26,7 @@ export class OneBatchMark {
     canBatch: boolean;
 
     batchRenderList: SingletonList<WebGPURenderElement3D>
-    renderElement: WebGPURenderElement3D;
+    renderElement: WebGPUMeshInstanceRenderElement;
     renderGeometry: WebGPURenderGeometry;
     private _Geo_IndexCount: number;
     private _Geo_IndexOffset: number;
@@ -36,11 +35,14 @@ export class OneBatchMark {
     private _elementInfoArray: Uint32Array;//x renderNodeIdnex, y OneBatchIndex
     needReSetElementIndexBuffer: boolean;
 
-    batchBoundBox: Bounds = new Bounds();//裁剪
     renderLayer: number;
     castShadow: boolean = false;
 
+    private _instanceStateInfo: WebGPUInstanceStateInfo;
     private _needCreateRenderElement = false;
+
+    cullUpdateMark: number = 0;
+
     constructor(owner: BatchCullPass, agent: WebGPUMeshRenderBatchAgent) {
         this.owner = owner;
         this.agent = agent;
@@ -51,18 +53,14 @@ export class OneBatchMark {
         let renderElement = this.batchRenderList.elements[0];
         renderElement.owner._renderUpdatePre(WebGPURenderContext3D._instance);
         if (!this.renderElement) {
-            this.renderElement = Laya3DRender.Render3DPassFactory.createRenderElement3D() as WebGPURenderElement3D;
-            //geometry bind
-
+            this.renderElement = new WebGPUMeshInstanceRenderElement();
+            this._instanceStateInfo = { state: new WebGPUBufferState() };
             let geometry = this.renderGeometry = LayaGL.renderDeviceFactory.createRenderGeometryElement(MeshTopology.Triangles, DrawType.DrawElementIndirect) as WebGPURenderGeometry;
-            geometry.bufferState = renderElement.geometry.bufferState as WebGPUBufferState;
             geometry.indexFormat = renderElement.geometry.indexFormat;
-
-            this.renderElement.geometry = this.renderGeometry as WebGPURenderGeometry;
             this._Geo_IndexCount = renderElement.geometry._drawElementInfo.elements[1];
             this._Geo_IndexOffset = renderElement.geometry._drawElementInfo.elements[0] / geometry.gpuIndexByte;
             this.castShadow = renderElement.owner.castShadow;
-
+            this.renderLayer = renderElement.owner.layer;
         }
         this.renderElement.materialShaderData = renderElement.materialShaderData;
         this.renderElement.subShader = renderElement.subShader;
@@ -70,20 +68,15 @@ export class OneBatchMark {
         this.renderElement.materialRenderQueue = renderElement.materialRenderQueue;
         this.renderElement.renderShaderData = renderElement.renderShaderData;
 
-        //IndirectDraw Set
-
-
-        //createBaseRenderNode
+        this._changeBufferState(renderElement);
+        this.renderElement.geometry = this.renderGeometry;
         let oldOwner = renderElement.owner.shaderData;
         this.renderNode = Laya3DRender.Render3DModuleDataFactory.createBaseRenderNode() as WebGPUBaseRenderNode;
         this.renderNode.shaderData = oldOwner;
 
-        let commandArray: string[] = ["StorageInstanceBatch"];
-        commandArray = commandArray.concat(renderElement.owner._commonUniformMap);
-        this.renderNode.setCommonUniformMap(commandArray);
+        this.renderNode.setCommonUniformMap(renderElement.owner._commonUniformMap);
         this.renderNode.additionShaderData = renderElement.owner.additionShaderData;
         this.renderNode.setRenderelements([this.renderElement])
-        this.renderNode.shaderData.addDefine(WebGPUMeshBathShaderInit.SHADERDEFINE_GPU_INSTANCE);
         this.renderElement.isRender = true;
         this.renderElement.renderShaderData = this.renderNode.shaderData;
         this.owner.buffer_IndirectDrawBuffer[this.indexOfCullPass * 5] = this._Geo_IndexCount;
@@ -92,25 +85,22 @@ export class OneBatchMark {
         this.owner.bufferUpdate_IndirectDrawBuffer.y = Math.max(this.owner.bufferUpdate_IndirectDrawBuffer.y, this.indexOfCullPass * 5 + 5);
         this.renderGeometry.clearRenderParams();
         this.renderGeometry.setIndirectDrawBuffer(this.owner.deviceBuffer_IndirectDrawBuffer, this.indexOfCullPass * 5 * 4);
-
-        this.renderNode.shaderData.setDeviceBuffer(Shader3D.propertyNameToID("instanceDatas"), this.owner.deviceBuffer_InstanceData);
-        this.renderNode.shaderData.setDeviceBuffer(Shader3D.propertyNameToID("batchPosBuffer"), this.owner.deviceBuffer_batchPosBuffer);
-        this.renderNode.shaderData.setDeviceBuffer(Shader3D.propertyNameToID("instanceIDBuffer"), this.owner.deviceBuffer_instanceID);
         this.changeFlag = Stat.loopCount;
-
-        let v4 = Vector4.TEMP;
-        v4.setValue(this.indexOfCullPass, 0, 0, 0);
-        this.renderNode.shaderData.setVector(Shader3D.propertyNameToID("u_oneBathMarkIndex"), v4);
         this._needCreateRenderElement = false;
+
+    }
+
+    private _changeBufferState(renderElement: WebGPURenderElement3D) {
+        this._instanceStateInfo.worldInstanceVB = this.owner.vertexBuffer_worldInstance;
+        this._instanceStateInfo.lightmapScaleOffsetVB = this.owner.vertexBuffer_LightmapScaleOffset;
+        WebGPUMeshInstanceUtil.getInstanceBufferState(this._instanceStateInfo, BaseRenderType.MeshRender, renderElement.geometry);
+        this.renderGeometry.bufferState = this._instanceStateInfo.state;
     }
 
     private _changeFlag() {
         if (this.owner._deviceBufferChange > this.changeFlag) {
-            this.renderNode.shaderData.setDeviceBuffer(Shader3D.propertyNameToID("instanceDatas"), this.owner.deviceBuffer_InstanceData);
-            this.renderNode.shaderData.setDeviceBuffer(Shader3D.propertyNameToID("batchPosBuffer"), this.owner.deviceBuffer_batchPosBuffer);
-            this.renderNode.shaderData.setDeviceBuffer(Shader3D.propertyNameToID("instanceIDBuffer"), this.owner.deviceBuffer_instanceID);
-            this.renderNode.shaderData.setDeviceBuffer(Shader3D.propertyNameToID("elementsInfoBuffer"), this.owner.deviceBuffer_renderElementsInfo);
-
+            //重新绑定VertexBuffer
+            this._changeBufferState(this.batchRenderList.elements[0]);
             if (this.owner._IndirectDrawBufferChange > this.changeFlag) {
                 this.renderGeometry.clearRenderParams();
                 this.renderGeometry.setIndirectDrawBuffer(this.owner.deviceBuffer_IndirectDrawBuffer, this.indexOfCullPass * 5 * 4);

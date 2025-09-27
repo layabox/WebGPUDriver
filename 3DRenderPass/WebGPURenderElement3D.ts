@@ -378,7 +378,7 @@ export class WebGPURenderElement3D implements IRenderElement3D, IRenderPipelineI
             }
 
             // this._uploadGeometry(command); //上传几何数据 draw
-            this.geometry.applyToEncoder(command.encoder)
+            this.geometry.applyToEncoder(command)
         }
 
         return 1;
@@ -552,18 +552,6 @@ export class WebGPURenderElement3D implements IRenderElement3D, IRenderPipelineI
             }
             command.setBindGroup(3, info.matBindGroup);
         }
-    }
-
-    /**
-     * 上传几何数据
-     * @param command
-     */
-    protected _uploadGeometry(command: WebGPURenderCommandEncoder | WebGPURenderBundle) {
-        let triangles = 0;
-        if (command) {
-            triangles += command.applyGeometry(this.geometry);
-        }
-        return triangles;
     }
 
     protected _uploadGeometryIndex(command: WebGPURenderCommandEncoder | WebGPURenderBundle, index: number) {

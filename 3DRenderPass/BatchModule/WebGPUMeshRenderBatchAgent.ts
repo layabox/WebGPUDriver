@@ -318,14 +318,14 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
                 cullInfo = this._cameraCullInfo[cullInfoIndex];
                 moduleBatchQueue = this._mainBatchQueue.elements[cullInfoIndex];
                 moduleBatchQueue.clearList();
-                WebGPUBatch_CullDataSet.cullByCameraCullInfo(cullInfo, this._cpuCullList.elements, this._cpuCullList.length, moduleBatchQueue.opaqueQueue, moduleBatchQueue.transparentQueue, context);
-
+                //WebGPUBatch_CullDataSet.cullByCameraCullInfo(cullInfo, this._cpuCullList.elements, this._cpuCullList.length, moduleBatchQueue.opaqueQueue, moduleBatchQueue.transparentQueue, context);
+                WebGPUBatch_CullDataSet.cullByCameraCullInfo1(cullInfo, this._baseRenderList.elements, this._baseRenderList.length, moduleBatchQueue.opaqueQueue, moduleBatchQueue.transparentQueue, context);
                 break;
             case CullMode.DirectLight:
                 cullInfo = this._dirShadowCullInfo[cullInfoIndex];
                 moduleBatchQueue = this._shadowBatchQueue.elements[cullInfoIndex];
                 moduleBatchQueue.clearList();
-                WebGPUBatch_CullDataSet.cullDirectLightShadow(cullInfo, this._cpuCullList.elements, this._cpuCullList.length, moduleBatchQueue.opaqueQueue, context);
+                WebGPUBatch_CullDataSet.cullDirectLightShadow1(cullInfo, this._baseRenderList.elements, this._baseRenderList.length, moduleBatchQueue.opaqueQueue, context);
                 break;
             case CullMode.Spot:
                 cullInfo = this._spotCullInfo[cullInfoIndex];
@@ -334,7 +334,7 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
                 WebGPUBatch_CullDataSet.cullSpotShadow(cullInfo, this._cpuCullList.elements, this._cpuCullList.length, moduleBatchQueue.opaqueQueue, context);
                 break;
         }
-        this._gpuCUllPass.appendRenderELement(cullMode, cullInfoIndex, moduleBatchQueue, cullInfo);
+        this._gpuCUllPass.appendRenderELement(cullMode, cullInfoIndex, moduleBatchQueue, cullInfo, context);
         return moduleBatchQueue;
     }
     release(): void {

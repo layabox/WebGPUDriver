@@ -1,8 +1,10 @@
 import { StatElement } from "../../../layagl/StatisticsContext";
 import { DrawType } from "../../../RenderEngine/RenderEnum/DrawType";
 import { WebGPUBindGroup } from "./WebGPUBindGroupCache";
+import { WebGPUBuffer } from "./WebGPUBuffer";
 import { WebGPURenderEngine } from "./WebGPURenderEngine";
 import { WebGPURenderGeometry } from "./WebGPURenderGeometry";
+import { WebGPUVertexBuffer } from "./WebGPUVertexBuffer";
 
 export interface IGPURenderEncoder extends GPUObjectBase,
     GPUCommandsMixin,
@@ -111,6 +113,8 @@ export abstract class WebGPURenderEncoder {
 
     protected currentPipeline: GPURenderPipeline = null;
 
+    protected currentBindVertexBuffer: WebGPUBuffer[] = [];
+
     constructor(isBundle: boolean = false) {
         this.isBundle = isBundle;
     }
@@ -126,6 +130,18 @@ export abstract class WebGPURenderEncoder {
 
         this.encoder.setPipeline(pipeline);
         this.currentPipeline = pipeline;
+    }
+
+    setVertexBuffer(slot: number, buffer: WebGPUBuffer) {
+        if (this.currentBindVertexBuffer[slot] != buffer) {
+            this.encoder.setVertexBuffer(slot, buffer._source, 0, buffer._size);
+            this.currentBindVertexBuffer[slot] = buffer;
+        }
+
+    }
+
+    setVertexBufferWithOffset(slot: number, buffer: WebGPUBuffer, offset: number, size: number) {
+
     }
 
     /**
@@ -180,7 +196,7 @@ export abstract class WebGPURenderEncoder {
     }
 
     applyGeometry(geometry: WebGPURenderGeometry) {
-        let triangles1 = geometry.applyToEncoder(this.encoder)
+        let triangles1 = geometry.applyToEncoder(this as any)
         return triangles1;
     }
 
@@ -265,6 +281,9 @@ export abstract class WebGPURenderEncoder {
             bindGroupInfo.clear();
         }
         this.currentPipeline = null;
+        for (var i = 0; i < this.currentBindVertexBuffer.length; i++) {
+            this.currentBindVertexBuffer[i] = null;
+        }
     }
 
     abstract finish(lable: string): any;

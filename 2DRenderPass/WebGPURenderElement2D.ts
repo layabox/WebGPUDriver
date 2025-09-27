@@ -689,7 +689,7 @@ export class WebGPURenderElement2D implements IRenderElement2D, IRenderPipelineI
         }
         command.setPipeline(drawInfo.pipeline);
         //this._uploadGeometry(command); //上传几何数据 draw
-        this.geometry.applyToEncoder(command.encoder);
+        this.geometry.applyToEncoder(command);
     }
 
     /**

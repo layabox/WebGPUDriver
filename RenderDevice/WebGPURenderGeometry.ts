@@ -9,7 +9,8 @@ import { FastSinglelist, SingletonList } from "../../../utils/SingletonList";
 import { IRenderGeometryElement } from "../../DriverDesign/RenderDevice/IRenderGeometryElement";
 import { WebGPUDeviceBuffer } from "./compute/WebGPUStorageBuffer";
 import { WebGPUBufferState } from "./WebGPUBufferState";
-import { IGPURenderEncoder } from "./WebGPURenderCommandEncoder";
+import { IGPURenderEncoder, WebGPURenderCommandEncoder } from "./WebGPURenderCommandEncoder";
+import { WebGPURenderBundle } from "./WebGPUBundle/WebGPURenderBundle";
 
 export enum WebGPUPrimitiveTopology {
     point_list = "point-list",
@@ -226,7 +227,7 @@ export class WebGPURenderGeometry implements IRenderGeometryElement {
     }
 
 
-    applyToEncoder(encoder: IGPURenderEncoder) {
+    applyToEncoder(encoder: WebGPURenderCommandEncoder | WebGPURenderBundle) {
         const bufferState = this.bufferState;
         const drawType = this.drawType;
 
@@ -235,16 +236,17 @@ export class WebGPURenderGeometry implements IRenderGeometryElement {
         let indexByte = 2; //index的字节数
 
         let vb0 = bufferState.vb0;
-        let enc = encoder;
+        let enc = encoder.encoder;
         if (vb0) {
             let vb = vb0.source;
-            enc.setVertexBuffer(0, vb._source, 0, vb._size)
+            encoder.setVertexBuffer(0, vb)
         } else {
             const vertexBuffers = bufferState._vertexBuffers;
             let vbCnt = vertexBuffers.length;
             for (let i = 0; i < vbCnt; i++) {
                 let vb = vertexBuffers[i].source;
-                enc.setVertexBuffer(i, vb._source, 0, vb._size)
+                encoder.setVertexBuffer(i, vb);
+
             }
         }
         if (indexBuffer) {

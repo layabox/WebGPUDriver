@@ -1,9 +1,10 @@
-import { Plane } from "../../../../../d3/math/Plane";
 import { CameraCullInfo, ShadowCullInfo } from "../../../../../d3/shadowMap/ShadowSliceData";
 import { LayaGL } from "../../../../../layagl/LayaGL";
 import { Vector2 } from "../../../../../maths/Vector2";
 import { Vector3 } from "../../../../../maths/Vector3";
+import { BufferTargetType, BufferUsage } from "../../../../../RenderEngine/RenderEnum/BufferTargetType";
 import { Shader3D } from "../../../../../RenderEngine/RenderShader/Shader3D";
+import { VertexMesh } from "../../../../../RenderEngine/RenderShader/VertexMesh";
 import { SingletonList } from "../../../../../utils/SingletonList";
 import { Stat } from "../../../../../utils/Stat";
 import { CullMode } from "../../../../DriverDesign/3DRenderPass/IBatchModuleAgent";
@@ -13,7 +14,9 @@ import { EDeviceBufferUsage } from "../../../../DriverDesign/RenderDevice/IDevic
 import { ShaderData } from "../../../../DriverDesign/RenderDevice/ShaderData";
 import { IDefineDatas } from "../../../../RenderModuleData/Design/IDefineDatas";
 import { WebGPUDeviceBuffer } from "../../../RenderDevice/compute/WebGPUStorageBuffer";
+import { WebGPUVertexBuffer } from "../../../RenderDevice/WebGPUVertexBuffer";
 import { WebGPUBaseRenderNode } from "../../WebGPUBaseRenderNode";
+import { WebGPURenderContext3D } from "../../WebGPURenderContext3D";
 import { renderNodeCustomData, SingleLeakList, WebGPUBatch_CullDataSet, WebGPUBatchQueue } from "./BatchDataUtil";
 import { OneBatchMark } from "./OneBatchMark";
 import { WebGPUMeshBathShaderInit } from "./WebGPUMeshBathShaderInit";
@@ -24,6 +27,9 @@ export class BatchCullPass {
     static CULLING_WORKGROUP_SIZE = 64;
     oneBatchMarks: SingleLeakList<OneBatchMark> = new SingleLeakList();
     renderNodes: SingleLeakList<WebGPUBaseRenderNode> = new SingleLeakList();
+
+    renderOneBatchs: SingletonList<OneBatchMark> = new SingletonList();
+
 
     deviceBuffer_CullInfos: WebGPUDeviceBuffer; //{aabbBoundbox  renderRange,renderLayer,canCastShadow}
     bufferUpdate_CullNodes: Vector2 = new Vector2(LargeData, -LargeData);
@@ -44,13 +50,13 @@ export class BatchCullPass {
     //   instanceCount: atomic<u32>,//instance渲染几个
     //   reserved0: u32,
     //   reserved1: u32,
-    //   reserved2: u32,
+    //   InstanceOffset: u32,//从第几个IsntanceData开始
     // }
     deviceBuffer_IndirectDrawBuffer: WebGPUDeviceBuffer;
     bufferUpdate_IndirectDrawBuffer: Vector2 = new Vector2(LargeData, -LargeData);
     buffer_IndirectDrawBuffer: Uint32Array;//Instance的ID存储在这里
 
-    deviceBuffer_instanceID: WebGPUDeviceBuffer;//gpu 更新
+
 
     deviceBuffer_renderElementsInfo: WebGPUDeviceBuffer;
     bufferUpdate_renderElementsInfo: Vector2 = new Vector2(LargeData, -LargeData);
@@ -58,6 +64,15 @@ export class BatchCullPass {
 
     deviceBuffer_batchPosBuffer: WebGPUDeviceBuffer//batch Element Pos
     batchPosBuffer: Uint32Array;
+
+    //
+    deviceBuffer_worldInstance: WebGPUDeviceBuffer;
+    vertexBuffer_worldInstance: WebGPUVertexBuffer;
+    worldInstanceStride: number = 20;
+
+    deviceBuffer_LightmapScaleOffset: WebGPUDeviceBuffer;
+    vertexBuffer_LightmapScaleOffset: WebGPUVertexBuffer;
+    LightmapScaleOffsetStride: number = 4;
 
 
     private _worldParamsOffset: number;
@@ -94,12 +109,12 @@ export class BatchCullPass {
 
 
     //config
-    private _maxRenderNodeCount: number = 5000;
-    private _extendRenderNodeCount: number = 1000;
-    private _maxRenderElementCount: number = 5000;
-    private _extendELementNodeCount: number = 1000;
-    private _maxBatchCount: number = 1000;
-    private _extendBatchCount: number = 100;
+    private _maxRenderNodeCount: number = 500;
+    private _extendRenderNodeCount: number = 100;
+    private _maxRenderElementCount: number = 500;
+    private _extendELementNodeCount: number = 100;
+    private _maxBatchCount: number = 100;
+    private _extendBatchCount: number = 10;
     _deviceBufferChange: number = 0;
     _IndirectDrawBufferChange: number = 0;
 
@@ -138,13 +153,24 @@ export class BatchCullPass {
         this.deviceBuffer_IndirectDrawBuffer.setDataLength(this._maxBatchCount * 5 * 4);
         this.buffer_IndirectDrawBuffer = new Uint32Array(this._maxBatchCount * 5 * 4);//Instance的ID存储在这里
 
-        this.deviceBuffer_batchPosBuffer = LayaGL.renderDeviceFactory.createDeviceBuffer(EDeviceBufferUsage.INDIRECT | EDeviceBufferUsage.STORAGE | EDeviceBufferUsage.COPY_DST) as WebGPUDeviceBuffer;
+        this.deviceBuffer_batchPosBuffer = LayaGL.renderDeviceFactory.createDeviceBuffer(EDeviceBufferUsage.STORAGE | EDeviceBufferUsage.COPY_DST) as WebGPUDeviceBuffer;
         this.deviceBuffer_batchPosBuffer.setDataLength(this._maxBatchCount * 4);
         this.batchPosBuffer = new Uint32Array(this._maxBatchCount);
 
         //this._maxRenderElementCount
-        this.deviceBuffer_instanceID = LayaGL.renderDeviceFactory.createDeviceBuffer(EDeviceBufferUsage.STORAGE | EDeviceBufferUsage.COPY_DST | EDeviceBufferUsage.COPY_SRC) as WebGPUDeviceBuffer;
-        this.deviceBuffer_instanceID.setDataLength(this._maxRenderElementCount * 4);
+        this.vertexBuffer_worldInstance = new WebGPUVertexBuffer(BufferTargetType.TRANSFORM_FEEDBACK_BUFFER, BufferUsage.Dynamic);
+        this.deviceBuffer_worldInstance = this.vertexBuffer_worldInstance.getStorageBuffer();
+        this.vertexBuffer_worldInstance.setDataLength(this._maxRenderElementCount * this.worldInstanceStride * 4);
+        this.vertexBuffer_worldInstance.vertexDeclaration = VertexMesh.instanceWorldMatrixDeclaration;
+        this.vertexBuffer_worldInstance.instanceBuffer = true;
+
+        this.vertexBuffer_LightmapScaleOffset = new WebGPUVertexBuffer(BufferTargetType.TRANSFORM_FEEDBACK_BUFFER, BufferUsage.Dynamic);
+        this.deviceBuffer_LightmapScaleOffset = this.vertexBuffer_LightmapScaleOffset.getStorageBuffer();
+        this.vertexBuffer_LightmapScaleOffset.setDataLength(this._maxRenderElementCount * this.LightmapScaleOffsetStride * 4);
+        this.vertexBuffer_LightmapScaleOffset.vertexDeclaration = VertexMesh.instanceLightMapScaleOffsetDeclaration;
+        this.vertexBuffer_LightmapScaleOffset.instanceBuffer = true;
+        // this.deviceBuffer_instanceID = LayaGL.renderDeviceFactory.createDeviceBuffer(EDeviceBufferUsage.STORAGE | EDeviceBufferUsage.COPY_DST | EDeviceBufferUsage.COPY_SRC) as WebGPUDeviceBuffer;
+        // this.deviceBuffer_instanceID.setDataLength(this._maxRenderElementCount * 4);
 
         this.deviceBuffer_renderElementsInfo = LayaGL.renderDeviceFactory.createDeviceBuffer(EDeviceBufferUsage.STORAGE | EDeviceBufferUsage.COPY_DST | EDeviceBufferUsage.COPY_SRC) as WebGPUDeviceBuffer;
         this.deviceBuffer_renderElementsInfo.setDataLength(this._maxRenderElementCount * 2 * 4);
@@ -205,7 +231,7 @@ export class BatchCullPass {
         this.bufferUpdate_IndirectDrawBuffer.y = this._maxBatchCount - 1;
 
         this.deviceBuffer_batchPosBuffer.destroy();
-        this.deviceBuffer_batchPosBuffer = LayaGL.renderDeviceFactory.createDeviceBuffer(EDeviceBufferUsage.INDIRECT | EDeviceBufferUsage.STORAGE | EDeviceBufferUsage.COPY_DST) as WebGPUDeviceBuffer;
+        this.deviceBuffer_batchPosBuffer = LayaGL.renderDeviceFactory.createDeviceBuffer(EDeviceBufferUsage.STORAGE | EDeviceBufferUsage.COPY_DST) as WebGPUDeviceBuffer;
         this.deviceBuffer_batchPosBuffer.setDataLength(this._maxBatchCount * 4);
         oldBuffer = this.batchPosBuffer;
         this.batchPosBuffer = new Uint32Array(this._maxBatchCount);
@@ -221,9 +247,19 @@ export class BatchCullPass {
     private _extendRenderELementCountBuffer(count: number) {
         this._maxRenderElementCount = (((count / this._extendELementNodeCount) | 0) + 1) * this._extendELementNodeCount;
         //this._maxRenderElementCount
-        this.deviceBuffer_instanceID.destroy();
-        this.deviceBuffer_instanceID = LayaGL.renderDeviceFactory.createDeviceBuffer(EDeviceBufferUsage.STORAGE | EDeviceBufferUsage.COPY_DST | EDeviceBufferUsage.COPY_SRC) as WebGPUDeviceBuffer;
-        this.deviceBuffer_instanceID.setDataLength(this._maxRenderElementCount * 4);
+        this.vertexBuffer_worldInstance.destroy();
+        this.vertexBuffer_worldInstance = new WebGPUVertexBuffer(BufferTargetType.TRANSFORM_FEEDBACK_BUFFER, BufferUsage.Dynamic);
+        this.deviceBuffer_worldInstance = this.vertexBuffer_worldInstance.getStorageBuffer();
+        this.vertexBuffer_worldInstance.setDataLength(this._maxRenderElementCount * this.worldInstanceStride * 4);
+        this.vertexBuffer_worldInstance.vertexDeclaration = VertexMesh.instanceWorldMatrixDeclaration;
+        this.vertexBuffer_worldInstance.instanceBuffer = true;
+
+        this.vertexBuffer_LightmapScaleOffset.destroy();
+        this.vertexBuffer_LightmapScaleOffset = new WebGPUVertexBuffer(BufferTargetType.TRANSFORM_FEEDBACK_BUFFER, BufferUsage.Dynamic);
+        this.deviceBuffer_LightmapScaleOffset = this.vertexBuffer_LightmapScaleOffset.getStorageBuffer();
+        this.vertexBuffer_LightmapScaleOffset.setDataLength(this._maxRenderElementCount * this.LightmapScaleOffsetStride * 4);
+        this.vertexBuffer_LightmapScaleOffset.vertexDeclaration = VertexMesh.instanceLightMapScaleOffsetDeclaration;
+        this.vertexBuffer_LightmapScaleOffset.instanceBuffer = true;
 
         this.deviceBuffer_renderElementsInfo.destroy();
         this.deviceBuffer_renderElementsInfo = LayaGL.renderDeviceFactory.createDeviceBuffer(EDeviceBufferUsage.STORAGE | EDeviceBufferUsage.COPY_DST | EDeviceBufferUsage.COPY_SRC) as WebGPUDeviceBuffer;
@@ -232,7 +268,8 @@ export class BatchCullPass {
         this.buffer_renderElementsInfo = new Uint32Array(this._maxRenderElementCount * 2);//element vec2 Array (x:RenderNodeIdnex,yOneBatchStart)
         this.buffer_renderElementsInfo.set(oldBuffer, 0);
 
-        this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("instanceIDBuffer"), this.deviceBuffer_instanceID);
+        this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("worldinsDatas"), this.deviceBuffer_worldInstance);
+        this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("lightmapOffsetDatas"), this.deviceBuffer_LightmapScaleOffset);
         this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("elementsInfoBuffer"), this.deviceBuffer_renderElementsInfo);
 
         this._deviceBufferChange = Stat.loopCount;
@@ -266,9 +303,9 @@ export class BatchCullPass {
         this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("cullResourt"), this.deviceBuffer_CullResourse);
         this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("indirectArgs"), this.deviceBuffer_IndirectDrawBuffer);
         this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("batchPosBuffer"), this.deviceBuffer_batchPosBuffer);
-        this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("instanceIDBuffer"), this.deviceBuffer_instanceID);
+        this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("worldinsDatas"), this.deviceBuffer_worldInstance);
+        this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("lightmapOffsetDatas"), this.deviceBuffer_LightmapScaleOffset);
         this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("elementsInfoBuffer"), this.deviceBuffer_renderElementsInfo);
-
     }
 
 
@@ -444,7 +481,7 @@ export class BatchCullPass {
     }
 
     private _getResultParamsArray: Uint32Array = new Uint32Array(8);
-    appendRenderELement(cullMode: CullMode, cullInfoIndex: number, batchQueue: WebGPUBatchQueue, cullData: any) {
+    appendRenderELement(cullMode: CullMode, cullInfoIndex: number, batchQueue: WebGPUBatchQueue, cullData: any, context: WebGPURenderContext3D) {
 
         if (this._cullElementCount == 0)
             return;
@@ -477,7 +514,7 @@ export class BatchCullPass {
         for (var i = 0, n = this.oneBatchMarks.elements.length; i < n; i++) {
             let batchMark = this.oneBatchMarks.elements[i];
             if (batchMark.indexOfCullPass != -1 && batchMark.canBatch) {
-                if (batchMark.cullInsert(cullMode, cullData, isShadow)) {
+                if (context.cameraUpdateMask == batchMark.cullUpdateMark && batchMark.cullInsert(cullMode, cullData, isShadow)) {
                     batchQueue.opaqueQueue.addRenderElement(batchMark.renderElement);
                 }
             }
