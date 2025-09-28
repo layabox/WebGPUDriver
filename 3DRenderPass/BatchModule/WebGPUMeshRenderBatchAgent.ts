@@ -1,7 +1,7 @@
 import { BaseRender, propertyChangeFlag } from "../../../../d3/core/render/BaseRender";
 import { CameraCullInfo, ShadowCullInfo } from "../../../../d3/shadowMap/ShadowSliceData";
 import { FastSinglelist, SingletonList } from "../../../../utils/SingletonList";
-import { CullMode, IBatchModuleAgent, IModuleAgentResource } from "../../../DriverDesign/3DRenderPass/IBatchModuleAgent";
+import { BatchCullMode, IBatchModuleAgent, IModuleAgentResource } from "../../../DriverDesign/3DRenderPass/IBatchModuleAgent";
 import { WebGPUBaseRenderNode } from "../WebGPUBaseRenderNode";
 import { WebGPURenderContext3D } from "../WebGPURenderContext3D";
 import { WebGPURenderElement3D } from "../WebGPURenderElement3D";
@@ -306,7 +306,7 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
     }
 
 
-    appendRenderElement(cullMode: CullMode, cullInfoIndex: number, context: WebGPURenderContext3D): IModuleAgentResource {
+    appendRenderElement(cullMode: BatchCullMode, cullInfoIndex: number, context: WebGPURenderContext3D): IModuleAgentResource {
         if (this._list.length > 0 || this._checkCPUCullList.length > 0) {
             this._cullpassRun(context);
         }
@@ -314,20 +314,20 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
         let cullInfo;
         //先处理CPU Cull
         switch (cullMode) {
-            case CullMode.Camera:
+            case BatchCullMode.Camera:
                 cullInfo = this._cameraCullInfo[cullInfoIndex];
                 moduleBatchQueue = this._mainBatchQueue.elements[cullInfoIndex];
                 moduleBatchQueue.clearList();
                 //WebGPUBatch_CullDataSet.cullByCameraCullInfo(cullInfo, this._cpuCullList.elements, this._cpuCullList.length, moduleBatchQueue.opaqueQueue, moduleBatchQueue.transparentQueue, context);
                 WebGPUBatch_CullDataSet.cullByCameraCullInfo1(cullInfo, this._baseRenderList.elements, this._baseRenderList.length, moduleBatchQueue.opaqueQueue, moduleBatchQueue.transparentQueue, context);
                 break;
-            case CullMode.DirectLight:
+            case BatchCullMode.DirectLight:
                 cullInfo = this._dirShadowCullInfo[cullInfoIndex];
                 moduleBatchQueue = this._shadowBatchQueue.elements[cullInfoIndex];
                 moduleBatchQueue.clearList();
                 WebGPUBatch_CullDataSet.cullDirectLightShadow1(cullInfo, this._baseRenderList.elements, this._baseRenderList.length, moduleBatchQueue.opaqueQueue, context);
                 break;
-            case CullMode.Spot:
+            case BatchCullMode.Spot:
                 cullInfo = this._spotCullInfo[cullInfoIndex];
                 moduleBatchQueue = this._spotBatchQueue.elements[cullInfoIndex];
                 moduleBatchQueue.clearList();

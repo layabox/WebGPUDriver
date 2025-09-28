@@ -5,7 +5,7 @@ import { DrawType } from "../../../../../RenderEngine/RenderEnum/DrawType";
 import { MeshTopology } from "../../../../../RenderEngine/RenderEnum/RenderPologyMode";
 import { SingletonList } from "../../../../../utils/SingletonList";
 import { Stat } from "../../../../../utils/Stat";
-import { CullMode } from "../../../../DriverDesign/3DRenderPass/IBatchModuleAgent";
+import { BatchCullMode } from "../../../../DriverDesign/3DRenderPass/IBatchModuleAgent";
 import { BaseRenderType } from "../../../../RenderModuleData/Design/3D/I3DRenderModuleData";
 import { WebGPUBufferState } from "../../../RenderDevice/WebGPUBufferState";
 import { WebGPURenderGeometry } from "../../../RenderDevice/WebGPURenderGeometry";
@@ -109,7 +109,7 @@ export class OneBatchMark {
         }
     }
 
-    cullInsert(cullMode: CullMode, cullData: any, isShadow: boolean) {
+    cullInsert(cullMode: BatchCullMode, cullData: any, isShadow: boolean) {
         this._needCreateRenderElement && this._createRenderElement();
         if (isShadow && this.castShadow) {
             if (this.castShadow) {

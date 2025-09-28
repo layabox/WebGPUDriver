@@ -7,7 +7,7 @@ import { Shader3D } from "../../../../../RenderEngine/RenderShader/Shader3D";
 import { VertexMesh } from "../../../../../RenderEngine/RenderShader/VertexMesh";
 import { SingletonList } from "../../../../../utils/SingletonList";
 import { Stat } from "../../../../../utils/Stat";
-import { CullMode } from "../../../../DriverDesign/3DRenderPass/IBatchModuleAgent";
+import { BatchCullMode } from "../../../../DriverDesign/3DRenderPass/IBatchModuleAgent";
 import { ComputeCommandBuffer } from "../../../../DriverDesign/RenderDevice/ComputeShader/ComputeCommandBuffer";
 import { ComputeShader } from "../../../../DriverDesign/RenderDevice/ComputeShader/ComputeShader";
 import { EDeviceBufferUsage } from "../../../../DriverDesign/RenderDevice/IDeviceBuffer";
@@ -481,22 +481,22 @@ export class BatchCullPass {
     }
 
     private _getResultParamsArray: Uint32Array = new Uint32Array(8);
-    appendRenderELement(cullMode: CullMode, cullInfoIndex: number, batchQueue: WebGPUBatchQueue, cullData: any, context: WebGPURenderContext3D) {
+    appendRenderELement(cullMode: BatchCullMode, cullInfoIndex: number, batchQueue: WebGPUBatchQueue, cullData: any, context: WebGPURenderContext3D) {
 
         if (this._cullElementCount == 0)
             return;
         let bitOffset;
         let isShadow: boolean;
         switch (cullMode) {
-            case CullMode.Camera:
+            case BatchCullMode.Camera:
                 bitOffset = 0;
                 isShadow = false;
                 break;
-            case CullMode.DirectLight:
+            case BatchCullMode.DirectLight:
                 bitOffset = 1 + cullInfoIndex;
                 isShadow = true;
                 break;
-            case CullMode.Spot:
+            case BatchCullMode.Spot:
                 bitOffset = 5;
                 isShadow = true
         }
