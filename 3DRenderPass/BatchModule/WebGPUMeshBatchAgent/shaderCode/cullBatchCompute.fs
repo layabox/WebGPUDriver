@@ -6,7 +6,7 @@ struct Plane {
 
 //otherData: x:need Cull y:need Range z: is shadow w:cullMask
 struct oneCull{
-    plans:array<Plane,6>,
+    plans:array<vec4<f32>,6>,
     cullPos:vec4<f32>,
     otherData:vec4<u32>
 }
@@ -39,12 +39,12 @@ fn isPatchRenderLayer(ins:insCullData,cull:oneCull) -> bool{
     }
 }
 
-fn distanceToPlane(point: vec3<f32>, plane: Plane) -> f32 {
-    return dot(plane.normal, point) + plane.distance;
+fn distanceToPlane(point: vec3<f32>, plane: vec4<f32>) -> f32 {
+    return dot(plane.xyz, point) + plane.w;
 }
 
 // 检查AABB是否与平面相交或在平面正面
-fn isAABBInFrontOfPlane(aabb: insCullData, plane: Plane) -> bool {
+fn isAABBInFrontOfPlane(aabb: insCullData, plane: vec4<f32>) -> bool {
     // 计算AABB的中心点
     let center = (aabb.min.xyz + aabb.max.xyz) * 0.5;
     
@@ -52,7 +52,7 @@ fn isAABBInFrontOfPlane(aabb: insCullData, plane: Plane) -> bool {
     let halfSize = (aabb.max.xyz - aabb.min.xyz) * 0.5;
     
     // 计算AABB在平面法向量上的投影半径
-    let projectionRadius = dot(abs(plane.normal), halfSize);
+    let projectionRadius = dot(abs(plane.xyz), halfSize);
     
     // 计算中心点到平面的距离
     let distanceToCenter = distanceToPlane(center, plane);
