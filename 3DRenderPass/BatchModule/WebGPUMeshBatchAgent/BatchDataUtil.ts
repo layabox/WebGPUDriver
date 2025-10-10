@@ -40,7 +40,7 @@ export class WebGPUMeshInstanceUtil {
             let info = MergeMeshUtil.getMergeInfo(oriGeometry, newGeometry, v2);
             vertexArray = [info.vertexBuffer];
             indexBuffer = info.indexBuffer;
-            oneBatchMark._Geo_IndexOffset = v2.x;
+            oneBatchMark._Geo_IndexOffset = v2.x+oneBatchMark._Geo_IndexOriOffset;
         } else {
             vertexArray = oriBufferState._vertexBuffers.slice();
             indexBuffer = oriGeometry.bufferState._bindedIndexBuffer;

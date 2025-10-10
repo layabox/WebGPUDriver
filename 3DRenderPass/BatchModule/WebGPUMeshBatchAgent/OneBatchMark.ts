@@ -30,6 +30,7 @@ export class OneBatchMark {
     renderGeometry: WebGPURenderGeometry;
     _Geo_IndexCount: number;
     _Geo_IndexOffset: number;
+    _Geo_IndexOriOffset: number;
     renderNode: WebGPUBaseRenderNode;
     changeFlag: number = 0;
     private _elementInfoArray: Uint32Array;//x renderNodeIdnex, y OneBatchIndex
@@ -59,6 +60,7 @@ export class OneBatchMark {
             geometry.indexFormat = renderElement.geometry.indexFormat;
             this._Geo_IndexCount = renderElement.geometry._drawElementInfo.elements[1];
             this._Geo_IndexOffset = renderElement.geometry._drawElementInfo.elements[0] / geometry.gpuIndexByte;
+            this._Geo_IndexOriOffset = this._Geo_IndexOffset;
             this.castShadow = renderElement.owner.castShadow;
             this.renderLayer = renderElement.owner.layer;
         }
