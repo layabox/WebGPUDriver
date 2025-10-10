@@ -28,9 +28,7 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
     private _spotCullInfo: CameraCullInfo[];
     _spotBatchQueue: FastSinglelist<WebGPUBatchQueue>;
 
-
     _cpuCullList: SingletonList<WebGPUBaseRenderNode>;
-
 
     _gpuCUllPass: BatchCullPass;
 
@@ -38,7 +36,9 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
     protected _changeElementBatchMark: SingletonList<WebGPUBaseRenderNode> = new SingletonList();
     //改变了instance的数据
     protected _changeInstanceData: SingletonList<WebGPUBaseRenderNode> = new SingletonList();
+
     private _updateMark = 0;
+
     constructor() {
         this._cameraCullInfo = [];
         this._dirShadowCullInfo = [];
@@ -73,6 +73,7 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
         let batchmark = data[giId] || (data[giId] = new OneBatchMark(this._gpuCUllPass, this));
         return batchmark;
     }
+
     protected _canBatch(element: WebGPURenderElement3D) {
         return element.materialRenderQueue < 2500 && element.canDynamicBatch && element.subShader._owner._enableInstancing;
     }

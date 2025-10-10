@@ -115,6 +115,8 @@ export abstract class WebGPURenderEncoder {
 
     protected currentBindVertexBuffer: WebGPUBuffer[] = [];
 
+    protected currentBindIndexBuffer: WebGPUBuffer;
+
     constructor(isBundle: boolean = false) {
         this.isBundle = isBundle;
     }
@@ -138,6 +140,13 @@ export abstract class WebGPURenderEncoder {
             this.currentBindVertexBuffer[slot] = buffer;
         }
 
+    }
+
+    setIndexBuffer(buffer: WebGPUBuffer, indexFormat: GPUIndexFormat) {
+        if (this.currentBindIndexBuffer != buffer) {
+            this.encoder.setIndexBuffer(buffer._source, indexFormat, 0, buffer._size);
+            this.currentBindIndexBuffer = buffer;
+        }
     }
 
     setVertexBufferWithOffset(slot: number, buffer: WebGPUBuffer, offset: number, size: number) {
@@ -284,6 +293,7 @@ export abstract class WebGPURenderEncoder {
         for (var i = 0; i < this.currentBindVertexBuffer.length; i++) {
             this.currentBindVertexBuffer[i] = null;
         }
+        this.currentBindIndexBuffer = null;
     }
 
     abstract finish(lable: string): any;

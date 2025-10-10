@@ -16,8 +16,8 @@ export class WebGPUVertexBuffer implements IVertexBuffer, IGPUBuffer {
     private _vertexDeclaration: VertexDeclaration;
 
     source: WebGPUBuffer;
-
-    private _instanceBuffer: boolean;
+    globalId: number = WebGPUGlobal.getId(this);
+    private _instanceBuffer: boolean = false;
     public get instanceBuffer(): boolean {
         return this._instanceBuffer;
     }

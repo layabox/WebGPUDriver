@@ -83,8 +83,6 @@ export class BatchCullPass {
     needUpdateElemenetIndex: boolean;
     private _cullElementCount = 0;
 
-
-
     private _cullPlaneData: Float32Array;
     private _cullPlaneData_Uint32: Uint32Array;
     private maxCullPlane: number = 5;
@@ -93,7 +91,6 @@ export class BatchCullPass {
     //compute Compute data
     private _cullShaderList: ShaderData[] = [];
     private _getResoultShaderList: ShaderData[] = [];
-
 
     private _cullShaderData: ShaderData;
     private _deviceBufferShaderData: ShaderData;
@@ -106,7 +103,6 @@ export class BatchCullPass {
     private _getCullInfoCommandBuffer: ComputeCommandBuffer;
     private _getCullResoultShader: ComputeShader;
     private _getResoultShaderData: ShaderData;
-
 
     //config
     private _maxRenderNodeCount: number = 500;
@@ -127,9 +123,6 @@ export class BatchCullPass {
 
     }
 
-
-
-
     private _createBufferAndData() {
         //_maxRenderNodeCount
         let floatCount = this._maxRenderNodeCount * this._wholeCullStride;
@@ -146,7 +139,6 @@ export class BatchCullPass {
         //裁剪结果
         this.deviceBuffer_CullResourse = LayaGL.renderDeviceFactory.createDeviceBuffer(EDeviceBufferUsage.STORAGE | EDeviceBufferUsage.COPY_DST) as WebGPUDeviceBuffer;
         this.deviceBuffer_CullResourse.setDataLength(this._maxRenderNodeCount * 4);
-
 
         //_maxBatchCount
         this.deviceBuffer_IndirectDrawBuffer = LayaGL.renderDeviceFactory.createDeviceBuffer(EDeviceBufferUsage.INDIRECT | EDeviceBufferUsage.STORAGE | EDeviceBufferUsage.COPY_DST) as WebGPUDeviceBuffer;
@@ -169,8 +161,6 @@ export class BatchCullPass {
         this.vertexBuffer_LightmapScaleOffset.setDataLength(this._maxRenderElementCount * this.LightmapScaleOffsetStride * 4);
         this.vertexBuffer_LightmapScaleOffset.vertexDeclaration = VertexMesh.instanceLightMapScaleOffsetDeclaration;
         this.vertexBuffer_LightmapScaleOffset.instanceBuffer = true;
-        // this.deviceBuffer_instanceID = LayaGL.renderDeviceFactory.createDeviceBuffer(EDeviceBufferUsage.STORAGE | EDeviceBufferUsage.COPY_DST | EDeviceBufferUsage.COPY_SRC) as WebGPUDeviceBuffer;
-        // this.deviceBuffer_instanceID.setDataLength(this._maxRenderElementCount * 4);
 
         this.deviceBuffer_renderElementsInfo = LayaGL.renderDeviceFactory.createDeviceBuffer(EDeviceBufferUsage.STORAGE | EDeviceBufferUsage.COPY_DST | EDeviceBufferUsage.COPY_SRC) as WebGPUDeviceBuffer;
         this.deviceBuffer_renderElementsInfo.setDataLength(this._maxRenderElementCount * 2 * 4);
@@ -219,7 +209,6 @@ export class BatchCullPass {
 
     private _extendBatchCountBuffer(count: number) {
         //_maxBatchCount
-
         this._maxBatchCount = (((count / this._extendBatchCount) | 0) + 1) * this._extendBatchCount;
         this.deviceBuffer_IndirectDrawBuffer.destroy();
         this.deviceBuffer_IndirectDrawBuffer = LayaGL.renderDeviceFactory.createDeviceBuffer(EDeviceBufferUsage.INDIRECT | EDeviceBufferUsage.STORAGE | EDeviceBufferUsage.COPY_DST) as WebGPUDeviceBuffer;
@@ -284,7 +273,6 @@ export class BatchCullPass {
         this._cullShaderList.length = 2;
         this._cullShaderList[0] = this._cullShaderData;
 
-        //this._computeShader =   TODO;
         let shaderData1 = this._deviceBufferShaderData = LayaGL.renderDeviceFactory.createShaderData();
         this._cullShaderList[1] = shaderData1;
         this._setDeviceBuffer();

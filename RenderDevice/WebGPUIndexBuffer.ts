@@ -11,7 +11,8 @@ export class WebGPUIndexBuffer implements IIndexBuffer, IGPUBuffer {
 
     globalId: number;
     objectName: string = 'WebGPUIndexBuffer';
-
+    buffer: ArrayBuffer;
+    bufferoffset: number = 0;
     constructor(targetType: BufferTargetType, bufferUsageType: BufferUsage) {
         let usage = GPUBufferUsage.INDEX | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC;
         this.source = new WebGPUBuffer(usage, 0);
@@ -29,13 +30,18 @@ export class WebGPUIndexBuffer implements IIndexBuffer, IGPUBuffer {
         const needSubData: boolean = dataStartIndex !== 0 || dataCount !== Number.MAX_SAFE_INTEGER;
         if (needSubData) {
             this.source.setDataEx(buffer, dataStartIndex, dataCount, bufferOffset);
+            this.buffer = buffer;
         } else {
             this.source.setData(buffer, bufferOffset);
+            this.buffer = buffer;
         }
+        this.bufferoffset = dataStartIndex;
     }
 
     _setIndexData(data: Uint8Array | Uint16Array | Uint32Array, bufferOffset: number): void {
         this.source.setData(data, bufferOffset);
+        this.buffer = data.buffer as ArrayBuffer;
+        this.bufferoffset = bufferOffset;
     }
 
     destroy(): void {

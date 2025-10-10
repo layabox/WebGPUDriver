@@ -251,7 +251,8 @@ export class WebGPURenderGeometry implements IRenderGeometryElement {
         }
         if (indexBuffer) {
             indexByte = this.gpuIndexByte;
-            enc.setIndexBuffer(indexBuffer.source._source, this.gpuIndexFormat, 0, indexBuffer.source._size);
+            encoder.setIndexBuffer(indexBuffer.source, this.gpuIndexFormat);
+          //  enc.setIndexBuffer(indexBuffer.source._source, this.gpuIndexFormat, 0, indexBuffer.source._size);
         }
 
         //绘制的三角形数量

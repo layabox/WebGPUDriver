@@ -1,14 +1,17 @@
 import { FrustumCulling } from "../../../../../d3/graphics/FrustumCulling";
 import { Plane } from "../../../../../d3/math/Plane";
 import { CameraCullInfo, ShadowCullInfo } from "../../../../../d3/shadowMap/ShadowSliceData";
+import { Vector2 } from "../../../../../maths/Vector2";
 import { Vector3 } from "../../../../../maths/Vector3";
-import { VertexMesh } from "../../../../../RenderEngine/RenderShader/VertexMesh";
+import { BufferTargetType, BufferUsage } from "../../../../../RenderEngine/RenderEnum/BufferTargetType";
+import { IndexFormat } from "../../../../../RenderEngine/RenderEnum/IndexFormat";
 import { FastSinglelist } from "../../../../../utils/SingletonList";
 import { RenderListQueue } from "../../../../DriverCommon/RenderListQueue";
 import { IRenderContext3D } from "../../../../DriverDesign/3DRenderPass/I3DRenderPass";
 import { IModuleAgentResource } from "../../../../DriverDesign/3DRenderPass/IBatchModuleAgent";
 import { BaseRenderType } from "../../../../RenderModuleData/Design/3D/I3DRenderModuleData";
 import { WebGPUBufferState } from "../../../RenderDevice/WebGPUBufferState";
+import { WebGPUIndexBuffer } from "../../../RenderDevice/WebGPUIndexBuffer";
 import { WebGPURenderGeometry } from "../../../RenderDevice/WebGPURenderGeometry";
 import { WebGPUVertexBuffer } from "../../../RenderDevice/WebGPUVertexBuffer";
 import { WebGPUBaseRenderNode } from "../../WebGPUBaseRenderNode";
@@ -23,13 +26,26 @@ export interface WebGPUInstanceStateInfo {
 
 
 export class WebGPUMeshInstanceUtil {
-
+    static mergeBigBuffer: boolean = true;
     //最开始绑定InstanceBufferState
-    static getInstanceBufferState(stateInfo: WebGPUInstanceStateInfo, renderType: number, oriGeometry: WebGPURenderGeometry) {
+    static getInstanceBufferState(stateInfo: WebGPUInstanceStateInfo, renderType: number, oriGeometry: WebGPURenderGeometry, newGeometry: WebGPURenderGeometry, oneBatchMark: OneBatchMark) {
+
         if (!stateInfo.state)
             stateInfo.state = new WebGPUBufferState();
         const oriBufferState = oriGeometry.bufferState;
-        const vertexArray = oriBufferState._vertexBuffers.slice();
+        let vertexArray: WebGPUVertexBuffer[];
+        let indexBuffer: WebGPUIndexBuffer;
+        if (WebGPUMeshInstanceUtil.mergeBigBuffer) {
+            let v2 = Vector2.TEMP;
+            let info = MergeMeshUtil.getMergeInfo(oriGeometry, newGeometry, v2);
+            vertexArray = [info.vertexBuffer];
+            indexBuffer = info.indexBuffer;
+            oneBatchMark._Geo_IndexOffset = v2.x;
+        } else {
+            vertexArray = oriBufferState._vertexBuffers.slice();
+            indexBuffer = oriGeometry.bufferState._bindedIndexBuffer;
+        }
+
         let worldMatVertex = stateInfo.worldInstanceVB;
 
         vertexArray.push(worldMatVertex);
@@ -42,7 +58,7 @@ export class WebGPUMeshInstanceUtil {
                 //TODO
                 break;
         }
-        stateInfo.state.applyState(vertexArray, oriGeometry.bufferState._bindedIndexBuffer)
+        stateInfo.state.applyState(vertexArray, indexBuffer);
     }
 }
 
@@ -410,6 +426,144 @@ export class WebGPUBatch_CullDataSet {
                 }
             }
         }
+    }
+}
+
+export class BatchMergeVertexInfo {
+    static VertexBufferExtendCount = 100000;
+    static IndexBufferExtendCount = 100000;
+    static indexFormat: IndexFormat = IndexFormat.UInt32;//大Buffer整体都用Uint32来取索引
+    //key: vertex GlobalID,Value: vertex Start offset
+    private _cacheVertexInfo: Map<number, number> = new Map();
+    //key: index GlobalID,Value: index Start offset
+    private _cacheIndexInfo: Map<number, number> = new Map();
+
+    private _curVertexCount: number = 0;
+    private _curIndexCount: number = 0;
+
+    private _curMaxVertexCount: number = 0;
+    private _curMaxIndexCount: number = 0;
+
+    private _vertexData: Float32Array;
+    private _indexData: Uint32Array;
+
+    vertexBuffer: WebGPUVertexBuffer;
+    indexBuffer: WebGPUIndexBuffer;
+    vertexStride: number;//一个顶点几个float
+
+    constructor(vertexLength: number, indexLength: number, oriVertex: WebGPUVertexBuffer) {
+        this.vertexStride = oriVertex.vertexDeclaration.vertexStride / 4;
+        let needVertexCount = this._curMaxVertexCount = (((vertexLength / 4 / BatchMergeVertexInfo.VertexBufferExtendCount) | 0) + 1) * BatchMergeVertexInfo.VertexBufferExtendCount;
+        let needIndexCount = this._curMaxIndexCount = (((indexLength / 4 / BatchMergeVertexInfo.IndexBufferExtendCount) | 0) + 1) * BatchMergeVertexInfo.IndexBufferExtendCount;
+        this._vertexData = new Float32Array(needVertexCount * this.vertexStride);
+        this._indexData = new Uint32Array(needIndexCount);
+        this.vertexBuffer = new WebGPUVertexBuffer(BufferTargetType.ARRAY_BUFFER, BufferUsage.Dynamic);
+        this.vertexBuffer.setDataLength(needVertexCount * this.vertexStride * 4);
+        this.vertexBuffer.vertexDeclaration = oriVertex.vertexDeclaration;
+        this.indexBuffer = new WebGPUIndexBuffer(BufferTargetType.ELEMENT_ARRAY_BUFFER, BufferUsage.Dynamic);
+        this.indexBuffer._setIndexDataLength(needIndexCount * 4);
+        this.indexBuffer.indexType = IndexFormat.UInt32;
+    }
+
+    private _extendIndexBuffer(count: number) {
+        let needIndexCount = this._curMaxIndexCount = (((count / BatchMergeVertexInfo.IndexBufferExtendCount) | 0) + 1) * BatchMergeVertexInfo.IndexBufferExtendCount;
+        this.indexBuffer._setIndexDataLength(needIndexCount * 4);
+        let oldBuffer = this._indexData;
+        this._indexData = new Uint32Array(needIndexCount);
+        this._indexData.set(oldBuffer, 0);
+
+    }
+
+    private _extendVertexBuffer(count: number) {
+        let needVertexCount = this._curMaxVertexCount = (((count / BatchMergeVertexInfo.VertexBufferExtendCount) | 0) + 1) * BatchMergeVertexInfo.VertexBufferExtendCount;
+        this.vertexBuffer.setDataLength(needVertexCount * this.vertexStride * 4);
+        let oldBuffer = this._vertexData;
+        this._vertexData = new Float32Array(needVertexCount * this.vertexStride);
+        this._vertexData.set(oldBuffer, 0);
+
+    }
+
+    addMesh(MergVertexBuffer: WebGPUVertexBuffer, MergeIndexBuffer: WebGPUIndexBuffer, indexOffsetCount: Vector2): void {
+        let needmergeVertex = false;
+        let needMergeIndex = false;
+        if (!this._cacheVertexInfo.has(MergVertexBuffer.globalId)) {
+            needmergeVertex = true;
+        }
+        if (!this._cacheIndexInfo.has(MergeIndexBuffer.globalId)) {
+            needMergeIndex = true;
+        }
+        if (!needmergeVertex && !needMergeIndex) {
+            indexOffsetCount.x = this._cacheIndexInfo.get(MergeIndexBuffer.globalId);
+            return;
+        }
+        if (needmergeVertex) {
+            this._cacheVertexInfo.set(MergVertexBuffer.globalId, this._curVertexCount);
+            let addVertexCount = MergVertexBuffer.buffer.byteLength / 4 / this.vertexStride;
+            let needCount = this._curVertexCount + addVertexCount;
+            let needExtendBuffer = false;
+            if (needCount > this._curMaxVertexCount) {
+                this._extendVertexBuffer(needCount);
+                needExtendBuffer = true;
+            }
+            this._vertexData.set(new Float32Array(MergVertexBuffer.buffer), this._curVertexCount * this.vertexStride);
+            if (needExtendBuffer) {
+                this.vertexBuffer.setData(this._vertexData.buffer as ArrayBuffer, 0);
+            } else {
+                let vertexOffset = this._curVertexCount * this.vertexStride * 4;
+                this.vertexBuffer.setData(this._vertexData.buffer as ArrayBuffer, vertexOffset, vertexOffset, addVertexCount * this.vertexStride * 4);
+            }
+            this._curVertexCount += addVertexCount;
+        }
+
+        if (needMergeIndex) {
+            let vertexOffset = this._cacheVertexInfo.get(MergVertexBuffer.globalId);
+            let indexByteScale = MergeIndexBuffer.indexType == IndexFormat.UInt16 ? 2 : 4;
+            let addIndexCount = MergeIndexBuffer.getNativeBuffer()._size / indexByteScale;
+            let CopyIndexbuffer = IndexFormat.UInt16 ? new Uint16Array(MergeIndexBuffer.buffer, MergeIndexBuffer.bufferoffset) : new Uint32Array(MergeIndexBuffer.buffer, MergeIndexBuffer.bufferoffset);
+            let needCount = this._curIndexCount + addIndexCount;
+            let needExtendBuffer = false;
+            if (needCount > this._curMaxIndexCount) {
+                this._extendIndexBuffer(needCount);
+                needExtendBuffer = true;
+            }
+            this._cacheIndexInfo.set(MergeIndexBuffer.globalId, this._curIndexCount);
+            for (var i = 0; i < addIndexCount; i++) {
+                this._indexData[this._curIndexCount + i] = CopyIndexbuffer[i] + vertexOffset;
+            }
+            if (needExtendBuffer) {
+                this.indexBuffer.setData(this._indexData.buffer as ArrayBuffer, 0);
+            } else {
+                let indexoffset = this._curIndexCount * 4;
+                this.indexBuffer.setData(this._indexData.buffer as ArrayBuffer, indexoffset, indexoffset, addIndexCount * 4);
+            }
+            this._curIndexCount += addIndexCount;
+        }
+        indexOffsetCount.x = this._cacheIndexInfo.get(MergeIndexBuffer.globalId);
+        return null;
+    }
+}
+export class MergeMeshUtil {
+    static vertexStateMap: Map<number, BatchMergeVertexInfo> = new Map();
+    //这个只针对MeshRender的MeshBuffer合并
+    static getMergeInfo(mergeGeometry: WebGPURenderGeometry, newGeoemtty: WebGPURenderGeometry, outIndexOffsetCount: Vector2): BatchMergeVertexInfo {
+        let stateInfo = mergeGeometry.getStateCacheID();
+        let mergeVertex = mergeGeometry._bufferState._vertexBuffers[0];
+        let mergeIndex = mergeGeometry._bufferState._bindedIndexBuffer;
+        let mergeInfo: BatchMergeVertexInfo;
+        let indexByteScale = 1;
+        if (mergeGeometry.indexFormat == IndexFormat.UInt16) {
+            indexByteScale = 2;
+        }
+        mergeInfo = MergeMeshUtil.vertexStateMap.get(stateInfo);
+        if (!mergeInfo) {
+            mergeInfo = new BatchMergeVertexInfo(mergeVertex.getNativeBuffer()._size, mergeIndex.getNativeBuffer()._size * indexByteScale, mergeVertex);
+            MergeMeshUtil.vertexStateMap.set(stateInfo, mergeInfo);
+        } else {
+            mergeInfo = MergeMeshUtil.vertexStateMap.get(stateInfo);
+        }
+        mergeInfo.addMesh(mergeVertex, mergeIndex, outIndexOffsetCount);
+        newGeoemtty.indexFormat = IndexFormat.UInt32;
+        return mergeInfo;
     }
 }
 

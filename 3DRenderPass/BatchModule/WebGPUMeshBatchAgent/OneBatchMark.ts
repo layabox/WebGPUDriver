@@ -28,8 +28,8 @@ export class OneBatchMark {
     batchRenderList: SingletonList<WebGPURenderElement3D>
     renderElement: WebGPUMeshInstanceRenderElement;
     renderGeometry: WebGPURenderGeometry;
-    private _Geo_IndexCount: number;
-    private _Geo_IndexOffset: number;
+    _Geo_IndexCount: number;
+    _Geo_IndexOffset: number;
     renderNode: WebGPUBaseRenderNode;
     changeFlag: number = 0;
     private _elementInfoArray: Uint32Array;//x renderNodeIdnex, y OneBatchIndex
@@ -93,7 +93,7 @@ export class OneBatchMark {
     private _changeBufferState(renderElement: WebGPURenderElement3D) {
         this._instanceStateInfo.worldInstanceVB = this.owner.vertexBuffer_worldInstance;
         this._instanceStateInfo.lightmapScaleOffsetVB = this.owner.vertexBuffer_LightmapScaleOffset;
-        WebGPUMeshInstanceUtil.getInstanceBufferState(this._instanceStateInfo, BaseRenderType.MeshRender, renderElement.geometry);
+        WebGPUMeshInstanceUtil.getInstanceBufferState(this._instanceStateInfo, BaseRenderType.MeshRender, renderElement.geometry, this.renderGeometry, this);
         this.renderGeometry.bufferState = this._instanceStateInfo.state;
     }
 
