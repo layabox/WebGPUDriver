@@ -3,13 +3,14 @@ import { IndexFormat } from "../../../RenderEngine/RenderEnum/IndexFormat";
 import { IGPUBuffer } from "../../DriverDesign/RenderDevice/ComputeShader/IComputeContext";
 import { IIndexBuffer } from "../../DriverDesign/RenderDevice/IIndexBuffer";
 import { WebGPUBuffer } from "./WebGPUBuffer";
+import { WebGPUGlobal } from "./WebGPUStatis/WebGPUGlobal";
 
 export class WebGPUIndexBuffer implements IIndexBuffer, IGPUBuffer {
     source: WebGPUBuffer;
     indexType: IndexFormat;
     indexCount: number;
 
-    globalId: number;
+    globalId: number = WebGPUGlobal.getId(this);
     objectName: string = 'WebGPUIndexBuffer';
     buffer: ArrayBuffer;
     bufferoffset: number = 0;
