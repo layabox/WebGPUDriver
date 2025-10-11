@@ -67,13 +67,14 @@ export class OneBatchMark {
         this.renderElement.materialShaderData = renderElement.materialShaderData;
         this.renderElement.subShader = renderElement.subShader;
         this.renderElement.cullMode = renderElement.cullMode;
-        this.renderElement.materialRenderQueue = renderElement.materialRenderQueue;
+
         this.renderElement.renderShaderData = renderElement.renderShaderData;
 
         this._changeBufferState(renderElement);
         this.renderElement.geometry = this.renderGeometry;
         let oldOwner = renderElement.owner.shaderData;
         this.renderNode = Laya3DRender.Render3DModuleDataFactory.createBaseRenderNode() as WebGPUBaseRenderNode;
+
         this.renderNode.shaderData = oldOwner;
 
         this.renderNode.setCommonUniformMap(renderElement.owner._commonUniformMap);
@@ -81,6 +82,8 @@ export class OneBatchMark {
         this.renderNode.setRenderelements([this.renderElement])
         this.renderElement.isRender = true;
         this.renderElement.renderShaderData = this.renderNode.shaderData;
+        this.renderElement.materialRenderQueue = renderElement.materialRenderQueue + renderElement.materialShaderData._id * 10 + this.renderGeometry.bufferState._vertexBuffers[0].globalId / 10;
+
         this.owner.buffer_IndirectDrawBuffer[this.indexOfCullPass * 5] = this._Geo_IndexCount;
         this.owner.buffer_IndirectDrawBuffer[this.indexOfCullPass * 5 + 2] = this._Geo_IndexOffset;
         this.owner.bufferUpdate_IndirectDrawBuffer.x = Math.min(this.owner.bufferUpdate_IndirectDrawBuffer.x, this.indexOfCullPass * 5);
@@ -126,9 +129,7 @@ export class OneBatchMark {
                 return true;//需要合并Bounds
             } else
                 return false;
-
         }
-
     }
 
     _updateElementBuffer(count: number): void {
