@@ -19,12 +19,14 @@ import { WebGPUMeshBathShaderInit } from "./WebGPUMeshBathShaderInit";
 import { WebGPUMeshInstanceRenderElement } from "./WebGPUMeshInstanceRenderElement";
 
 export class OneBatchMark {
+    private _instanceStateInfo: WebGPUInstanceStateInfo;
+    private _needCreateRenderElement = false;
+    private _elementInfoArray: Uint32Array;//x renderNodeIdnex, y OneBatchIndex
     owner: BatchCullPass;
     agent: WebGPUMeshRenderBatchAgent;
     elementCount: number = 0;
     indexOfCullPass: number = -1;
     canBatch: boolean;
-
     batchRenderList: SingletonList<WebGPURenderElement3D>
     renderElement: WebGPUMeshInstanceRenderElement;
     renderGeometry: WebGPURenderGeometry;
@@ -33,14 +35,11 @@ export class OneBatchMark {
     _Geo_IndexOriOffset: number;
     renderNode: WebGPUBaseRenderNode;
     changeFlag: number = 0;
-    private _elementInfoArray: Uint32Array;//x renderNodeIdnex, y OneBatchIndex
+
     needReSetElementIndexBuffer: boolean;
 
     renderLayer: number;
     castShadow: boolean = false;
-
-    private _instanceStateInfo: WebGPUInstanceStateInfo;
-    private _needCreateRenderElement = false;
 
     cullUpdateMark: number = 0;
 
@@ -181,5 +180,15 @@ export class OneBatchMark {
                 this.renderNode.shaderData.removeDefine(WebGPUMeshBathShaderInit.SHADERDEFINE_GPU_INSTANCE);
             }
         }
+    }
+
+    release() {
+        this.batchRenderList.clear();
+        this.batchRenderList = null;
+        this.renderElement.destroy();
+        this.renderGeometry.destroy();
+        this.renderNode.destroy();
+        this._elementInfoArray = null;
+        this._instanceStateInfo = null;
     }
 }

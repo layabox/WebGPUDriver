@@ -339,6 +339,38 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
         return moduleBatchQueue;
     }
     release(): void {
-        throw new Error("Method not implemented.");
+        this._cameraCullInfo = null;
+        this._dirShadowCullInfo = null;
+        this._spotCullInfo = null;
+
+        this._gpuCUllPass.release();
+        this._gpuCUllPass = null;
+
+        for (var i of this._batchOpaqueMarks) {
+            for (var j of this._batchOpaqueMarks[i]) {
+                (this._batchOpaqueMarks[i] as OneBatchMark).release();
+            }
+        }
+
+        this._list.clear();
+        this._list = null;
+
+        this._baseRenderList.clear();
+        this._baseRenderList = null;
+
+        this._mainBatchQueue.clear();
+        this._shadowBatchQueue.clear();
+        this._spotBatchQueue.clear();
+
+        this._cpuCullList.clear();
+        this._cpuCullList = null;
+
+
+
+        this._changeElementBatchMark.clear();
+        this._changeElementBatchMark = null;
+
+        this._changeInstanceData.clear();
+        this._changeInstanceData = null;
     }
 }

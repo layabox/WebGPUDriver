@@ -56,8 +56,6 @@ export class BatchCullPass {
     bufferUpdate_IndirectDrawBuffer: Vector2 = new Vector2(LargeData, -LargeData);
     buffer_IndirectDrawBuffer: Uint32Array;//Instance的ID存储在这里
 
-
-
     deviceBuffer_renderElementsInfo: WebGPUDeviceBuffer;
     bufferUpdate_renderElementsInfo: Vector2 = new Vector2(LargeData, -LargeData);
     buffer_renderElementsInfo: Uint32Array;//element vec2 Array (x:RenderNodeIdnex,yOneBatchStart)
@@ -65,7 +63,6 @@ export class BatchCullPass {
     deviceBuffer_batchPosBuffer: WebGPUDeviceBuffer//batch Element Pos
     batchPosBuffer: Uint32Array;
 
-    //
     deviceBuffer_worldInstance: WebGPUDeviceBuffer;
     vertexBuffer_worldInstance: WebGPUVertexBuffer;
     worldInstanceStride: number = 20;
@@ -73,7 +70,6 @@ export class BatchCullPass {
     deviceBuffer_LightmapScaleOffset: WebGPUDeviceBuffer;
     vertexBuffer_LightmapScaleOffset: WebGPUVertexBuffer;
     LightmapScaleOffsetStride: number = 4;
-
 
     private _worldParamsOffset: number;
     private _wholeInsStride: number;
@@ -323,8 +319,6 @@ export class BatchCullPass {
         return this.renderNodes.indexof(insCullInfo) != -1;
     }
 
-
-
     updateData(nodes: SingletonList<WebGPUBaseRenderNode>) {
         if (nodes.length == 0)
             return;
@@ -394,7 +388,6 @@ export class BatchCullPass {
         }
     }
 
-
     private _renderUpdatePre() {
         //更新IndirectDrawBuffer
         if (this.bufferUpdate_IndirectDrawBuffer.x <= this.bufferUpdate_IndirectDrawBuffer.y) {
@@ -435,7 +428,6 @@ export class BatchCullPass {
 
     }
 
-
     setCullingCamera(cameraCullInfo: CameraCullInfo[], directLightCullInfo: ShadowCullInfo[], spotCullInfo: CameraCullInfo[]) {
         WebGPUBatch_CullDataSet.fillCameraCullData(cameraCullInfo[0], 0, this._cullPlaneData, this._cullPlaneData_Uint32);
         for (var i = 0; i < 4; i++) {
@@ -454,7 +446,6 @@ export class BatchCullPass {
 
         this._cullShaderData.setBuffer(Shader3D.propertyNameToID("u_CullInfos"), this._cullPlaneData);
     }
-
 
     applyComputeCull() {
         //更新每个Batch有多少个Instance的Buffer
@@ -509,7 +500,6 @@ export class BatchCullPass {
         }
     }
 
-
     addOneBatchMark(oneBathMark: OneBatchMark) {
         let index = this.oneBatchMarks.add(oneBathMark);
         oneBathMark.indexOfCullPass = index;
@@ -518,5 +508,33 @@ export class BatchCullPass {
     removeOneBatchMark(oneBathMark: OneBatchMark) {
         this.oneBatchMarks.remove(oneBathMark);
         oneBathMark.indexOfCullPass = -1;
+    }
+
+    release(): void {
+        this.oneBatchMarks.release();
+        this.oneBatchMarks = null;
+        this.renderNodes.release();
+        this.renderNodes = null;
+        this.renderOneBatchs.clear();
+        this.renderOneBatchs = null;
+        this.deviceBuffer_CullInfos.destroy();
+        this.buffer_CullNodes = null;
+        this.buffer_CullNodes_uint32 = null;
+        this.deviceBuffer_InstanceData.destroy();
+        this.buffer_InstanceData = null;
+        this.deviceBuffer_CullResourse.destroy();
+        this.deviceBuffer_IndirectDrawBuffer.destroy();
+        this.buffer_IndirectDrawBuffer = null;
+        this.deviceBuffer_renderElementsInfo.destroy();
+        this.buffer_renderElementsInfo = null;
+        this.deviceBuffer_batchPosBuffer.destroy();
+        this.batchPosBuffer = null;
+        this.deviceBuffer_worldInstance.destroy();
+        this.deviceBuffer_LightmapScaleOffset.destroy();
+        this._cullPlaneData = null;
+        this._cullPlaneData_Uint32 = null;
+        this._cullShaderData.destroy();
+        this._deviceBufferShaderData.destroy();
+        this._getResoultShaderData.destroy();
     }
 }
