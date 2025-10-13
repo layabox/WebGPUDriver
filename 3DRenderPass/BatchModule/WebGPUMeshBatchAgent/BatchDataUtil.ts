@@ -113,11 +113,12 @@ export class WebGPUBatchQueue implements IModuleAgentResource {
     opaqueList: FastSinglelist<WebGPURenderElement3D>;
     transparentQueue: RenderListQueue;
     transparentList: FastSinglelist<WebGPURenderElement3D>;
+    opaqueCustomSort: boolean = true;
+    transCustomSort: boolean = false;
 
     constructor(createTransList: boolean) {
         this.opaqueQueue = new RenderListQueue(false)
         this.opaqueList = this.opaqueQueue.elements as FastSinglelist<WebGPURenderElement3D>;
-
         if (createTransList) {
             this.transparentQueue = new RenderListQueue(true);
             this.transparentList = this.transparentQueue.elements as FastSinglelist<WebGPURenderElement3D>;
@@ -138,7 +139,6 @@ export class WebGPUBatchQueue implements IModuleAgentResource {
         this.opaqueQueue.destroy();
         this.opaqueList = null;
     }
-
 }
 
 
@@ -298,13 +298,11 @@ export class WebGPUBatch_CullDataSet {
         let render: WebGPUBaseRenderNode;
         let canPass: boolean;
         let updateMask = context.cameraUpdateMask;
-        let debugcount = 0;
         for (let i = 0; i < count; i++) {
             render = list[i];
             canPass = ((1 << render.layer) & cullMask) != 0 && (render.renderbitFlag == 0);
             let customData = render.customData as renderNodeCustomData;
             if (canPass && customData.needCull(updateMask)) {
-                debugcount++;
                 if (render._needRender(boundFrustum)) {
                     render.distanceForSort = Vector3.distanceSquared(render.bounds._imp.getCenter(), cameraCullInfo.position);
                     render._renderUpdatePre(context);
@@ -325,7 +323,6 @@ export class WebGPUBatch_CullDataSet {
                 }
             }
         }
-        // console.log(count + ":" + debugcount);
     }
 
     /**
@@ -569,6 +566,34 @@ export class MergeMeshUtil {
         mergeInfo.addMesh(mergeVertex, mergeIndex, outIndexOffsetCount);
         newGeoemtty.indexFormat = IndexFormat.UInt32;
         return mergeInfo;
+    }
+}
+
+export class BatchAgentSortUtil {
+    /**
+     * 原地快速排序 - 更节省内存，时间复杂度O(n log n)
+     */
+    static quickSortInPlace(arr: WebGPURenderElement3D[], low: number = 0, high: number = arr.length - 1): void {
+        if (low < high) {
+            const pivotIndex = this.partition(arr, low, high);
+            this.quickSortInPlace(arr, low, pivotIndex - 1);
+            this.quickSortInPlace(arr, pivotIndex + 1, high);
+        }
+    }
+
+    private static partition(arr: WebGPURenderElement3D[], low: number, high: number): number {
+        const pivot = arr[high].materialRenderQueue;
+        let i = low - 1;
+
+        for (let j = low; j < high; j++) {
+            if (arr[j].materialRenderQueue <= pivot) {
+                i++;
+                [arr[i], arr[j]] = [arr[j], arr[i]]; // 交换元素
+            }
+        }
+
+        [arr[i + 1], arr[high]] = [arr[high], arr[i + 1]];
+        return i + 1;
     }
 }
 

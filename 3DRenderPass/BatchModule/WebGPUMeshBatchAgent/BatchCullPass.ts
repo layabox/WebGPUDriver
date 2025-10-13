@@ -5,7 +5,7 @@ import { Vector3 } from "../../../../../maths/Vector3";
 import { BufferTargetType, BufferUsage } from "../../../../../RenderEngine/RenderEnum/BufferTargetType";
 import { Shader3D } from "../../../../../RenderEngine/RenderShader/Shader3D";
 import { VertexMesh } from "../../../../../RenderEngine/RenderShader/VertexMesh";
-import { SingletonList } from "../../../../../utils/SingletonList";
+import { FastSinglelist, SingletonList } from "../../../../../utils/SingletonList";
 import { Stat } from "../../../../../utils/Stat";
 import { BatchCullMode } from "../../../../DriverDesign/3DRenderPass/IBatchModuleAgent";
 import { ComputeCommandBuffer } from "../../../../DriverDesign/RenderDevice/ComputeShader/ComputeCommandBuffer";
@@ -17,7 +17,8 @@ import { WebGPUDeviceBuffer } from "../../../RenderDevice/compute/WebGPUStorageB
 import { WebGPUVertexBuffer } from "../../../RenderDevice/WebGPUVertexBuffer";
 import { WebGPUBaseRenderNode } from "../../WebGPUBaseRenderNode";
 import { WebGPURenderContext3D } from "../../WebGPURenderContext3D";
-import { renderNodeCustomData, SingleLeakList, WebGPUBatch_CullDataSet, WebGPUBatchQueue } from "./BatchDataUtil";
+import { WebGPURenderElement3D } from "../../WebGPURenderElement3D";
+import { BatchAgentSortUtil, renderNodeCustomData, SingleLeakList, WebGPUBatch_CullDataSet, WebGPUBatchQueue } from "./BatchDataUtil";
 import { OneBatchMark } from "./OneBatchMark";
 import { WebGPUMeshBathShaderInit } from "./WebGPUMeshBathShaderInit";
 const LargeData: number = 100000000;
@@ -109,6 +110,8 @@ export class BatchCullPass {
     private _extendBatchCount: number = 10;
     _deviceBufferChange: number = 0;
     _IndirectDrawBufferChange: number = 0;
+
+    private _quickSortList = new FastSinglelist<WebGPURenderElement3D>();
 
     constructor() {
         this._computeShader = WebGPUMeshBathShaderInit.cullComputeShader;
@@ -461,7 +464,6 @@ export class BatchCullPass {
 
     private _getResultParamsArray: Uint32Array = new Uint32Array(8);
     appendRenderELement(cullMode: BatchCullMode, cullInfoIndex: number, batchQueue: WebGPUBatchQueue, cullData: any, context: WebGPURenderContext3D) {
-
         if (this._cullElementCount == 0)
             return;
         let bitOffset;
@@ -490,13 +492,26 @@ export class BatchCullPass {
         this._getCullInfoCommandBuffer.addDispatchCommand(this._getCullResoultShader, "getCullResoultComputeMain", this._shaderDefine, this._getResoultShaderList, this._dispartchParams);
         this._getCullInfoCommandBuffer.executeCMDs();
         this._getCullInfoCommandBuffer.clearCMDs();
+        this._quickSortList.length = 0;
         for (var i = 0, n = this.oneBatchMarks.elements.length; i < n; i++) {
             let batchMark = this.oneBatchMarks.elements[i];
             if (batchMark.indexOfCullPass != -1 && batchMark.canBatch) {
                 if (context.cameraUpdateMask == batchMark.cullUpdateMark && batchMark.cullInsert(cullMode, cullData, isShadow)) {
-                    batchQueue.opaqueQueue.addRenderElement(batchMark.renderElement);
+                    //batchQueue.opaqueQueue.addRenderElement(batchMark.renderElement);
+                    this._quickSortList.add(batchMark.renderElement);
                 }
             }
+        }
+        BatchAgentSortUtil.quickSortInPlace(this._quickSortList.elements, 0, this._quickSortList.length - 1);
+        //Debug Log
+        //let array = [];
+        //for (let i = 0; i < this._quickSortList.length - 1; i++) {
+        //    array.push(this._quickSortList.elements[i].materialRenderQueue);
+        //}
+        //console.log(array);
+        let resoultelement = this._quickSortList.elements;
+        for (var i = 0, n = this._quickSortList.length; i < n; i++) {
+            batchQueue.opaqueQueue.addRenderElement(resoultelement[i]);
         }
     }
 

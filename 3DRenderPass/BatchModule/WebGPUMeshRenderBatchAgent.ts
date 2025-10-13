@@ -10,6 +10,7 @@ import { batchRecoard, renderNodeCustomData, WebGPUBatch_CullDataSet, WebGPUBatc
 import { OneBatchMark } from "./WebGPUMeshBatchAgent/OneBatchMark";
 
 export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
+    static mergeBigBuffer: boolean = false;
     //RenderList
     protected _list: SingletonList<BaseRender>;
     protected _baseRenderList: SingletonList<WebGPUBaseRenderNode>;
@@ -335,7 +336,9 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
                 WebGPUBatch_CullDataSet.cullSpotShadow(cullInfo, this._cpuCullList.elements, this._cpuCullList.length, moduleBatchQueue.opaqueQueue, context);
                 break;
         }
+		moduleBatchQueue.opaqueQueue.sort();
         this._gpuCUllPass.appendRenderELement(cullMode, cullInfoIndex, moduleBatchQueue, cullInfo, context);
+        
         return moduleBatchQueue;
     }
     release(): void {
