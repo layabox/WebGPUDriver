@@ -496,10 +496,17 @@ export class BatchCullPass {
         for (var i = 0, n = this.oneBatchMarks.elements.length; i < n; i++) {
             let batchMark = this.oneBatchMarks.elements[i];
             if (batchMark.indexOfCullPass != -1 && batchMark.canBatch) {
-                if (context.cameraUpdateMask == batchMark.cullUpdateMark && batchMark.cullInsert(cullMode, cullData, isShadow)) {
-                    //batchQueue.opaqueQueue.addRenderElement(batchMark.renderElement);
-                    this._quickSortList.add(batchMark.renderElement);
+                if (batchMark.cullInsert(cullMode, cullData, isShadow)) {
+                    if (context.cameraUpdateMask == batchMark.cullUpdateMark) {
+                        //batchQueue.opaqueQueue.addRenderElement(batchMark.renderElement);
+                        this._quickSortList.add(batchMark.renderElement);
+                    } else {
+                        if (WebGPUBatch_CullDataSet.quickOneMarkBatchCull(batchMark, cullMode, cullData, context.cameraUpdateMask, cullInfoIndex)) {
+                            this._quickSortList.add(batchMark.renderElement);
+                        }
+                    }
                 }
+
             }
         }
         BatchAgentSortUtil.quickSortInPlace(this._quickSortList.elements, 0, this._quickSortList.length - 1);

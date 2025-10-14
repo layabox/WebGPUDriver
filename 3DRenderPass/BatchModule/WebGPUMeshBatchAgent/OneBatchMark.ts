@@ -41,7 +41,7 @@ export class OneBatchMark {
     renderLayer: number;
     castShadow: boolean = false;
 
-    cullUpdateMark: number = 0;
+    cullUpdateMark: number = 0;//用来判断是否裁剪成功
 
     constructor(owner: BatchCullPass, agent: WebGPUMeshRenderBatchAgent) {
         this.owner = owner;
