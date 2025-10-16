@@ -248,15 +248,16 @@ export class WebGPUBatch_CullDataSet {
         dataUint32[index + 31] = 0;//cullMask
     }
 
-    static _commonCullByCameraCullInfo(isArray: boolean, cameraCullInfo: CameraCullInfo, count: number, context: IRenderContext3D, list: WebGPUBaseRenderNode[] | SingletonList<WebGPUBaseRenderNode>, opaqueList: RenderListQueue, transparent: RenderListQueue) {
+    static _commonCullByCameraCullInfo(cameraCullInfo: CameraCullInfo, count: number, context: IRenderContext3D, list: SingletonList<WebGPUBaseRenderNode>, opaqueList: RenderListQueue, transparent: RenderListQueue) {
         const boundFrustum = cameraCullInfo.boundFrustum;
         const cullMask = cameraCullInfo.cullingMask;
         const staticMask = cameraCullInfo.staticMask;
         let render: WebGPUBaseRenderNode;
         let canPass: boolean;
         let updateMask = context.cameraUpdateMask;
+        let listElements: Array<WebGPUBaseRenderNode> = list.elements;
         for (let i = 0; i < count; i++) {
-            render = isArray ? (list as Array<WebGPUBaseRenderNode>)[i] : (list as SingletonList<WebGPUBaseRenderNode>).elements[i];
+            render = listElements[i];
             canPass = ((1 << render.layer) & cullMask) != 0 && (render.renderbitFlag == 0);
             let customData = render.customData as renderNodeCustomData;
             // if (canPass && customData.needCull(updateMask)) {
@@ -282,24 +283,27 @@ export class WebGPUBatch_CullDataSet {
         }
     }
 
-    static cullByCameraCullInfo1(cameraCullInfo: CameraCullInfo, list: WebGPUBaseRenderNode[],
-        count: number, opaqueList: RenderListQueue, transparent: RenderListQueue, context: IRenderContext3D) {
-        WebGPUBatch_CullDataSet._commonCullByCameraCullInfo(true, cameraCullInfo, count, context, list, opaqueList, transparent);
-    }
-
+    /**
+     * @param cameraCullInfo
+     * @param lists
+     * @param opaqueList
+     * @param transparent
+     * @param context
+     */
     static cullByCameraCullInfo2(cameraCullInfo: CameraCullInfo, lists: Array<SingletonList<WebGPUBaseRenderNode>>, opaqueList: RenderListQueue, transparent: RenderListQueue, context: IRenderContext3D) {
         let arrayLength: number = lists.length;
         for (let i = 0; i < arrayLength; i++) {
             let list: SingletonList<WebGPUBaseRenderNode> = lists[i];
             let count = list.length;
-            WebGPUBatch_CullDataSet._commonCullByCameraCullInfo(false, cameraCullInfo, count, context, list, opaqueList, transparent);
+            WebGPUBatch_CullDataSet._commonCullByCameraCullInfo(cameraCullInfo, count, context, list, opaqueList, transparent);
         }
     }
 
-    static _commonCullByDirectLightShadow(isArray: boolean, shadowCullInfo: ShadowCullInfo, context: IRenderContext3D, list: WebGPUBaseRenderNode[] | SingletonList<WebGPUBaseRenderNode>, count: number, opaqueList: RenderListQueue): void {
+    static _commonCullByDirectLightShadow(shadowCullInfo: ShadowCullInfo, context: IRenderContext3D, list: SingletonList<WebGPUBaseRenderNode>, count: number, opaqueList: RenderListQueue): void {
         let updateMask = context.cameraUpdateMask;
+        let elements: Array<WebGPUBaseRenderNode> = list.elements;
         for (let i = 0; i < count; i++) {
-            const render = isArray ? (list as WebGPUBaseRenderNode[])[i] : (list as SingletonList<WebGPUBaseRenderNode>).elements[i];
+            const render = elements[i];
             let customData = render.customData as renderNodeCustomData;
             customData.cullMask = updateMask;
             if (render.shadowCullPass()) {
@@ -326,24 +330,18 @@ export class WebGPUBatch_CullDataSet {
 
     /**
       * 方向光源裁剪
-      * @param shadowCullInfo 
-      * @param list 
-      * @param count 
-      * @param opaqueList 
-      * @param context 
+      * @param shadowCullInfo
+      * @param lists
+      * @param opaqueList
+      * @param context
       */
-    static cullDirectLightShadow1(shadowCullInfo: ShadowCullInfo, list: WebGPUBaseRenderNode[],
-        count: number, opaqueList: RenderListQueue, context: IRenderContext3D) {
-        WebGPUBatch_CullDataSet._commonCullByDirectLightShadow(true, shadowCullInfo, context, list, count, opaqueList);
-    }
-
     static cullDirectLightShadow2(shadowCullInfo: ShadowCullInfo, lists: Array<SingletonList<WebGPUBaseRenderNode>>,
         opaqueList: RenderListQueue, context: IRenderContext3D) {
         let arrayLength: number = lists.length;
         for (let i = 0; i < arrayLength; i++) {
             let list: SingletonList<WebGPUBaseRenderNode> = lists[i];
             let count: number = list.length;
-            WebGPUBatch_CullDataSet._commonCullByDirectLightShadow(false, shadowCullInfo, context, list, count, opaqueList);
+            WebGPUBatch_CullDataSet._commonCullByDirectLightShadow(shadowCullInfo, context, list, count, opaqueList);
         }
     }
 
