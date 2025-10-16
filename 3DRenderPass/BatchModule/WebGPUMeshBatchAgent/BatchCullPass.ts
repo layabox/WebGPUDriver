@@ -113,6 +113,9 @@ export class BatchCullPass {
 
     private _quickSortList = new FastSinglelist<WebGPURenderElement3D>();
 
+    _cacheCameraPreCullList: SingletonList<WebGPUBaseRenderNode> = new SingletonList();
+    _cacheDirPreCullList: SingletonList<WebGPUBaseRenderNode> = new SingletonList();
+
     constructor() {
         this._computeShader = WebGPUMeshBathShaderInit.cullComputeShader;
         this._getCullResoultShader = WebGPUMeshBathShaderInit.getCullResoultComputeShader;

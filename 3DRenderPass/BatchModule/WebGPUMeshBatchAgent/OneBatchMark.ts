@@ -43,6 +43,9 @@ export class OneBatchMark {
 
     cullUpdateMark: number = 0;//用来判断是否裁剪成功
 
+    preCameraCullNode: WebGPUBaseRenderNode;
+    preDirCullNode: WebGPUBaseRenderNode;
+
     constructor(owner: BatchCullPass, agent: WebGPUMeshRenderBatchAgent) {
         this.owner = owner;
         this.agent = agent;
@@ -168,6 +171,8 @@ export class OneBatchMark {
 
     removeElement(element: WebGPURenderElement3D) {
         //batch 自身的Bound
+        if (element.owner == this.preCameraCullNode) this.preCameraCullNode = null;
+        if (element.owner == this.preDirCullNode) this.preDirCullNode = null;
         this.batchRenderList.remove(element);
         this.elementCount = this.batchRenderList.length;
         this.owner.needUpdateElemenetIndex = true;

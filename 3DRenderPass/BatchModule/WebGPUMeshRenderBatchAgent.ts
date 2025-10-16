@@ -9,6 +9,8 @@ import { BatchCullPass } from "./WebGPUMeshBatchAgent/BatchCullPass";
 import { batchRecoard, renderNodeCustomData, WebGPUBatch_CullDataSet, WebGPUBatchQueue } from "./WebGPUMeshBatchAgent/BatchDataUtil";
 import { OneBatchMark } from "./WebGPUMeshBatchAgent/OneBatchMark";
 
+const _totalCullArray: Array<SingletonList<WebGPUBaseRenderNode>> = [];
+
 export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
     static mergeBigBuffer: boolean = false;
     //RenderList
@@ -320,14 +322,21 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
                 cullInfo = this._cameraCullInfo[cullInfoIndex];
                 moduleBatchQueue = this._mainBatchQueue.elements[cullInfoIndex];
                 moduleBatchQueue.clearList();
-                //WebGPUBatch_CullDataSet.cullByCameraCullInfo(cullInfo, this._cpuCullList.elements, this._cpuCullList.length, moduleBatchQueue.opaqueQueue, moduleBatchQueue.transparentQueue, context);
-                WebGPUBatch_CullDataSet.cullByCameraCullInfo1(cullInfo, this._cpuCullList.elements, this._cpuCullList.length, moduleBatchQueue.opaqueQueue, moduleBatchQueue.transparentQueue, context);
+                // WebGPUBatch_CullDataSet.cullByCameraCullInfo1(cullInfo, this._cpuCullList.elements, this._cpuCullList.length, moduleBatchQueue.opaqueQueue, moduleBatchQueue.transparentQueue, context);
+                // 遍历cpu cull list与gpu缓存的list
+                _totalCullArray.push(this._cpuCullList);
+                _totalCullArray.push(this._gpuCUllPass._cacheCameraPreCullList);
+                WebGPUBatch_CullDataSet.cullByCameraCullInfo2(cullInfo, _totalCullArray, moduleBatchQueue.opaqueQueue, moduleBatchQueue.transparentQueue, context);
                 break;
             case BatchCullMode.DirectLight:
                 cullInfo = this._dirShadowCullInfo[cullInfoIndex];
                 moduleBatchQueue = this._shadowBatchQueue.elements[cullInfoIndex];
                 moduleBatchQueue.clearList();
-                WebGPUBatch_CullDataSet.cullDirectLightShadow1(cullInfo, this._cpuCullList.elements, this._cpuCullList.length, moduleBatchQueue.opaqueQueue, context);
+                // WebGPUBatch_CullDataSet.cullDirectLightShadow1(cullInfo, this._cpuCullList.elements, this._cpuCullList.length, moduleBatchQueue.opaqueQueue, context);
+                // 遍历cpu cull list与gpu缓存的list
+                _totalCullArray.push(this._cpuCullList);
+                _totalCullArray.push(this._gpuCUllPass._cacheDirPreCullList);
+                WebGPUBatch_CullDataSet.cullDirectLightShadow2(cullInfo, _totalCullArray, moduleBatchQueue.opaqueQueue, context);
                 break;
             case BatchCullMode.Spot:
                 cullInfo = this._spotCullInfo[cullInfoIndex];
@@ -336,6 +345,7 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
                 WebGPUBatch_CullDataSet.cullSpotShadow(cullInfo, this._cpuCullList.elements, this._cpuCullList.length, moduleBatchQueue.opaqueQueue, context);
                 break;
         }
+        _totalCullArray.length = 0;
         moduleBatchQueue.opaqueQueue.sort();
         this._gpuCUllPass.appendRenderELement(cullMode, cullInfoIndex, moduleBatchQueue, cullInfo, context);
 
