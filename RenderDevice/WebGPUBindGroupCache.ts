@@ -1,6 +1,7 @@
 import { LayaGL } from "../../../layagl/LayaGL";
 import { Texture2D } from "../../../resource/Texture2D";
 import { TextureCube } from "../../../resource/TextureCube";
+import { Texture2DArray } from "../../../resource/Texture2DArray";
 import { ShaderData } from "../../DriverDesign/RenderDevice/ShaderData";
 import { WebBaseRenderNode } from "../../RenderModuleData/WebModuleData/3D/WebBaseRenderNode";
 import { WebGPUBindingInfoType, WebGPUUniformPropertyBindingInfo } from "./WebGPUBindGroupHelper";
@@ -368,6 +369,7 @@ function getDefaultTexture(layout: GPUTextureBindingLayout) {
         case "2d":
             return Texture2D.whiteTexture._texture as WebGPUInternalTex;
         case "2d-array":
+            return Texture2DArray.defaultTexture?._texture as WebGPUInternalTex;
         case "cube":
             return TextureCube.whiteTexture._texture as WebGPUInternalTex;
         case "cube-array":
