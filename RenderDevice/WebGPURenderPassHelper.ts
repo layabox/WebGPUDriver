@@ -41,8 +41,8 @@ export class WebGPURenderPassHelper {
         else {
             for (let index = 0; index < rt._textures.length; index++) {
                 let tex = rt._textures[index];
-                let view = tex.dimension === 3 /* TextureDimension.Texture2DArray */ && (rt as any)._arrayLayerIndex >= 0
-                    ? (tex as any).getTextureViewForArrayLayer((rt as any)._arrayLayerIndex)
+                let view = tex.dimension === 3 /* TextureDimension.Texture2DArray */ && rt._arrayLayerIndex >= 0
+                    ? (tex as any).getTextureViewForArrayLayer(rt._arrayLayerIndex)
                     : tex.getTextureView();
 
                 let attachment: GPURenderPassColorAttachment = {
