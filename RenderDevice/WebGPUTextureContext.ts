@@ -1458,6 +1458,19 @@ export class WebGPUTextureContext implements ITextureContext {
         return internalRT;
     }
 
+    /**
+     * 从 Texture2DArray 的某一层创建渲染目标（仅 color）。
+     */
+    createRenderTargetFromArrayLayer(arrayTex: WebGPUInternalTex, layer: number, colorFormat: RenderTargetFormat, depthStencilFormat: RenderTargetFormat, sRGB: boolean): InternalRenderTarget {
+        const internalRT = new WebGPUInternalRT(colorFormat, depthStencilFormat, false, false, 1, sRGB);
+        // 用一个代理 InternalTex，复用 arrayTex 资源，但视图在 RenderPass 时按层创建
+        internalRT._textures = [arrayTex];
+        internalRT._texturesResolve = null;
+        internalRT._arrayLayerIndex = layer;
+        internalRT._getCacheInfo();
+        return internalRT;
+    }
+
     createRenderTargetDepthTexture(renderTarget: WebGPUInternalRT, dimension: TextureDimension, width: number, height: number): WebGPUInternalTex {
         return renderTarget._depthTexture;
     }

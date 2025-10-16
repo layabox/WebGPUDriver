@@ -350,6 +350,21 @@ export class WebGPUInternalTex implements InternalTexture {
         return this._gpuView;
     }
 
+    /**
+     * 获取用于渲染附件的数组层视图（不缓存）。
+     */
+    getTextureViewForArrayLayer(layer: number, mipLevel: number = this.baseMipmapLevel) {
+        const descriptor: GPUTextureViewDescriptor = {
+            format: this._webGPUFormat,
+            dimension: '2d',
+            baseMipLevel: mipLevel,
+            mipLevelCount: 1,
+            baseArrayLayer: layer,
+            arrayLayerCount: 1,
+        } as any;
+        return this.resource.createView(descriptor);
+    }
+
     private _changeTexMemory(memory: number) {
         LayaGL.statAgent.recordMemoryData(StatElement.M_GPUMemory, -this._gpuMemory + memory);
         LayaGL.statAgent.recordMemoryData(StatElement.M_AllTexture, -this._gpuMemory + memory);

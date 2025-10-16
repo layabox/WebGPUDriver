@@ -26,6 +26,9 @@ export class WebGPUInternalRT implements InternalRenderTarget {
 
     _renderPassDescriptor: GPURenderPassDescriptor;
 
+    // 可选：若本 RT 指向某个 Texture2DArray 的单层，记录层号
+    _arrayLayerIndex: number = -1;
+
     constructor(colorFormat: RenderTargetFormat, depthStencilFormat: RenderTargetFormat,
         isCube: boolean, generateMipmap: boolean, samples: number, sRGB: boolean) {
         this._isCube = isCube;
