@@ -374,7 +374,7 @@ export class WebGPUBatch_CullDataSet {
                         }
                         //放到第一位,下次一次命中的概率很高
 
-                        if (!batch.preCameraCullNode) {
+                        if (batch.preCameraCullNode) {
                             batch.owner._cacheCameraPreCullList.remove(batch.preCameraCullNode);
                         }
                         batch.preCameraCullNode = cullElement[i].owner;
@@ -407,7 +407,7 @@ export class WebGPUBatch_CullDataSet {
                         }
                         //放到第二位 下次命中的概率很高
 
-                        if (!batch.preDirCullNode) {
+                        if (batch.preDirCullNode) {
                             batch.owner._cacheDirPreCullList.remove(batch.preDirCullNode);
                         }
                         batch.preDirCullNode = cullElement[i].owner;
