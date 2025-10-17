@@ -45,6 +45,7 @@ export class OneBatchMark {
 
     preCameraCullNode: WebGPUBaseRenderNode;
     preDirCullNode: WebGPUBaseRenderNode;
+    private _cacheUseNode: WebGPUBaseRenderNode;
 
     constructor(owner: BatchCullPass, agent: WebGPUMeshRenderBatchAgent) {
         this.owner = owner;
@@ -74,6 +75,7 @@ export class OneBatchMark {
 
         this._changeBufferState(renderElement);
         this.renderElement.geometry = this.renderGeometry;
+        this._cacheUseNode = renderElement.owner;
         let oldOwner = renderElement.owner.shaderData;
         this.renderNode = Laya3DRender.Render3DModuleDataFactory.createBaseRenderNode() as WebGPUBaseRenderNode;
 
@@ -177,6 +179,13 @@ export class OneBatchMark {
         this.elementCount = this.batchRenderList.length;
         this.owner.needUpdateElemenetIndex = true;
         this.needReSetElementIndexBuffer = true;
+
+        if (element.owner == this._cacheUseNode) {
+            this._cacheUseNode = this.batchRenderList.elements[0].owner;
+            this.renderNode.shaderData = this._cacheUseNode.shaderData;
+            this.renderElement.renderShaderData = this._cacheUseNode.shaderData;
+        }
+
         if (this.batchRenderList.length == 1 && this.canBatch) {
             this.canBatch = false;
             this.owner.removeOneBatchMark(this);
@@ -195,5 +204,6 @@ export class OneBatchMark {
         this.renderNode.destroy();
         this._elementInfoArray = null;
         this._instanceStateInfo = null;
+        this._cacheUseNode = null;
     }
 }
