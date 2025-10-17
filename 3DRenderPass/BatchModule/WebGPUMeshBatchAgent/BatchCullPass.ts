@@ -399,9 +399,9 @@ export class BatchCullPass {
         if (this.bufferUpdate_IndirectDrawBuffer.x <= this.bufferUpdate_IndirectDrawBuffer.y) {
             this.deviceBuffer_IndirectDrawBuffer.setData(
                 this.buffer_IndirectDrawBuffer,
-                this.bufferUpdate_IndirectDrawBuffer.x * 4,
-                this.bufferUpdate_IndirectDrawBuffer.x * 4,
-                (this.bufferUpdate_IndirectDrawBuffer.y + 1 - this.bufferUpdate_IndirectDrawBuffer.x) * 4
+                this.bufferUpdate_IndirectDrawBuffer.x * 5 * 4,
+                this.bufferUpdate_IndirectDrawBuffer.x * 5 * 4,
+                (this.bufferUpdate_IndirectDrawBuffer.y + 1 - this.bufferUpdate_IndirectDrawBuffer.x) * 5 * 4
             );
             this.bufferUpdate_InstanceData.x = LargeData;
             this.bufferUpdate_InstanceData.y = -LargeData;
