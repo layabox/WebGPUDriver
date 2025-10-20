@@ -403,8 +403,8 @@ export class BatchCullPass {
                 this.bufferUpdate_IndirectDrawBuffer.x * 5 * 4,
                 (this.bufferUpdate_IndirectDrawBuffer.y + 1 - this.bufferUpdate_IndirectDrawBuffer.x) * 5 * 4
             );
-            this.bufferUpdate_InstanceData.x = LargeData;
-            this.bufferUpdate_InstanceData.y = -LargeData;
+            this.bufferUpdate_IndirectDrawBuffer.x = LargeData;
+            this.bufferUpdate_IndirectDrawBuffer.y = -LargeData;
         }
 
         if (!this.needUpdateElemenetIndex)
@@ -418,13 +418,15 @@ export class BatchCullPass {
         }
         for (var i = 0; i < elements.length; i++) {
             let oneBatch = elements[i];
-            if (oneBatch.canBatch) {
+            if (oneBatch && oneBatch.canBatch) {
                 this.batchPosBuffer[i] = elementCount;
                 if (elementCount + oneBatch.elementCount > this._maxRenderElementCount) {
                     this._extendRenderELementCountBuffer(elementCount + oneBatch.elementCount);
                 }
                 oneBatch._updateElementBuffer(elementCount);
                 elementCount += oneBatch.elementCount;
+            } else {
+                this.batchPosBuffer[i] = 0;
             }
         }
         this._cullElementCount = elementCount;
@@ -498,7 +500,7 @@ export class BatchCullPass {
         this._quickSortList.length = 0;
         for (var i = 0, n = this.oneBatchMarks.elements.length; i < n; i++) {
             let batchMark = this.oneBatchMarks.elements[i];
-            if (batchMark.indexOfCullPass != -1 && batchMark.canBatch) {
+            if (batchMark && batchMark.indexOfCullPass != -1 && batchMark.canBatch) {
                 if (batchMark.cullInsert(cullMode, cullData, isShadow)) {
                     if (context.cameraUpdateMask == batchMark.cullUpdateMark) {
                         //batchQueue.opaqueQueue.addRenderElement(batchMark.renderElement);

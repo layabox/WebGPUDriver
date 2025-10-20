@@ -89,6 +89,7 @@ export class SingleLeakList<T> {
         let index = this.elements.indexOf(element);
         if (index != -1 && this.leakIndexList.indexOf(index) == -1) {
             this.leakIndexList.push(index);
+            this.elements[index] = null as any;
         }
 
     }
