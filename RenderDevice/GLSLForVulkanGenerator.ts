@@ -336,6 +336,65 @@ ${fragmentCode}
 
     }
 
+    static proccessCompute(defines: string[], uniformMaps: Map<number, WebGPUUniformPropertyBindingInfo[]>, node: ShaderNode, shaderName: string): string {
+        const engine = WebGPURenderEngine._instance;
+
+        let defMap: { [key: string]: boolean } = {};
+        for (const define of defines) {
+            defMap[define] = true;
+        }
+
+        let code = node.toscript(defMap, []);
+
+        let computeCode = code.join('\n');
+
+        const defineStrs = defineString(defMap);
+
+        const glslVersion = "#version 450\n";
+
+        const ssboBindingMap = new Map<string, { set: number, binding: number }>();
+
+        const getUniformDeclaration = (uniformMaps: Map<number, WebGPUUniformPropertyBindingInfo[]>) => {
+            let res = "";
+            uniformMaps.forEach((value, set) => {
+                let binding = 0;
+                for (let uniform of value) {
+                    switch (uniform.type) {
+                        case WebGPUBindingInfoType.storageBuffer: {
+                            let setIndex = set;
+                            let bindingIndex = binding++;
+                            ssboBindingMap.set(uniform.name, { set: setIndex, binding: bindingIndex });
+                            break;
+                        }
+                        case WebGPUBindingInfoType.storageTexture:
+                            res = `${res}layout(${uniform.format}, set=${set}, binding=${binding++}) uniform writeonly image2D ${uniform.name};`;
+                            break;
+                        case WebGPUBindingInfoType.buffer: {
+                            let uniformMap = (LayaGL.renderDeviceFactory.createGlobalUniformMap(uniform.name) as WebGPUCommandUniformMap)._idata;
+                            res = `${res}${uniformMapString(uniformMap, uniform.name, uniform.set, binding++, true, new Map()).code}\n`;
+                            break;
+                        }
+                    }
+                }
+            });
+
+            return res;
+        }
+
+        const uniformStr = getUniformDeclaration(uniformMaps);
+        // 为 ssbo 声明添加 set binding index
+        computeCode = ssboStrings(ssboBindingMap, computeCode);
+
+        return `${glslVersion}
+
+${defineStrs}
+
+${uniformStr}
+
+${computeCode}
+`;
+    }
+
 }
 
 function defineString(defines: { [key: string]: boolean }) {
@@ -762,7 +821,6 @@ function getDimensionTextureType(type: GPUTextureViewDimension) {
     }
 }
 
-
 function getShaderDataType(type: string) {
     // todo types
     switch (type) {
@@ -793,4 +851,22 @@ function getShaderDataType(type: string) {
             return ShaderDataType.None;
     }
 
+}
+
+const ssboRegexCompat =
+    /((?:layout\s*\([^)]*\)\s*)*)\s*((?:(?:readonly|writeonly|coherent|volatile|restrict)\s+)*)buffer\s+([A-Za-z_]\w*)\s*\{([\s\S]*?)\}\s*([A-Za-z_]\w*)?\s*;/g;
+function ssboStrings(ssboBindingMap: Map<string, { set: number, binding: number }>, code: string) {
+    code = code.replace(ssboRegexCompat, (match, layoutStr, readonlyStr, blockName, body, instanceName) => {
+        let bindingInfo = ssboBindingMap.get(blockName);
+        if (bindingInfo) {
+            let newLayoutStr = `layout(std430, set = ${bindingInfo.set}, binding = ${bindingInfo.binding}) `;
+
+            return `${newLayoutStr}${readonlyStr}buffer ${blockName} {${body}} ${instanceName || ""};`
+        }
+        else {
+            return "";
+        }
+    });
+
+    return code;
 }

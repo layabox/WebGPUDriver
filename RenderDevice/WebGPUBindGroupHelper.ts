@@ -32,6 +32,7 @@ export interface WebGPUUniformPropertyBindingInfo {
     texture?: GPUTextureBindingLayout;
     sampler?: GPUSamplerBindingLayout;
     storageTexture?: GPUStorageTextureBindingLayout;
+    format?: string; //storage texture 或 storage buffer 的格式
 };
 
 export class WebGPUBindGroupHelper {
@@ -220,6 +221,7 @@ export class WebGPUBindGroupHelper {
                     }
 
                     if (uniformProperty.uniformtype == ShaderDataType.StorageTexture2D) {
+                        let gpuFormat = getWebGPUFormat(uniformProperty.format);
                         let info: WebGPUUniformPropertyBindingInfo = {
                             id: 0,
                             set: groupID,
@@ -228,9 +230,10 @@ export class WebGPUBindGroupHelper {
                             propertyId: propertyID,
                             visibility: visibility,
                             type: WebGPUBindingInfoType.storageTexture,
+                            format: uniformProperty.format,
                             storageTexture: {
                                 access: 'write-only',
-                                format: 'rgba8unorm',
+                                format: gpuFormat,
                                 viewDimension: WebGPUBindGroupHelper._getTextureType(uniformProperty.uniformtype)
                             }
                         }
@@ -352,4 +355,14 @@ export class WebGPUBindGroupHelper {
         return bindingInfos;
 
     }
+}
+
+
+function getWebGPUFormat(format: string): GPUTextureFormat {
+    switch (format) {
+        case "rgba8":
+            return "rgba8unorm";
+    }
+
+    return "rgba8unorm";
 }

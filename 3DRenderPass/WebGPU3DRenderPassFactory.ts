@@ -34,10 +34,11 @@ WebBaseRenderNode.BaseRenderNodeClass = WebGPUBaseRenderNode;
  * WebGPU渲染工厂类
  */
 export class WebGPU3DRenderPassFactory implements I3DRenderPassFactory {
-    createMeshRenderBatchModule(): IBatchModuleAgent {
-        (!WebGPUMeshBathShaderInit.inited) && WebGPUMeshBathShaderInit.init();
-        return new WebGPUMeshRenderBatchAgent();
-    }
+    // createMeshRenderBatchModule(): IBatchModuleAgent {
+    //     // (!WebGPUMeshBathShaderInit.inited) && WebGPUMeshBathShaderInit.init();
+    //     // return new WebGPUMeshRenderBatchAgent();
+    //     return null;
+    // }
     createRender3DProcess(): IRender3DProcess {
         let renderPass = new Web3DRenderPass();
         let forwardRP = renderPass._renderPass = new WebForwardAddRP();
