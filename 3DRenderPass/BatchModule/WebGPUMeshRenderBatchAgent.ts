@@ -485,7 +485,7 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
                     this._cpuDirCullResoult.clear();
                     this._cpuCullList._oneBatchCullList = this._gpuCUllPass._cacheDirPreCullList;
                 } else {//如果没有更新位置  只需要检测dynamic和改变了的oneBatch
-                    this._cpuDirCullResoult.needCullStatic = this._cpuCullList._staticChangeMask != Stat.loopCount;
+                    this._cpuDirCullResoult.needCullStatic = this._cpuCullList._staticChangeMask == Stat.loopCount;
                     this._cpuDirCullResoult._dynamicCullResult.clear();
                     this._cpuCullList._tempCullList.clear();
                     this._cpuCullList._oneBatchCullList = this._cpuCullList._tempCullList;
