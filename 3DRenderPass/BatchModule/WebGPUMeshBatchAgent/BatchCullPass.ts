@@ -18,6 +18,7 @@ import { WebGPUVertexBuffer } from "../../../RenderDevice/WebGPUVertexBuffer";
 import { WebGPUBaseRenderNode } from "../../WebGPUBaseRenderNode";
 import { WebGPURenderContext3D } from "../../WebGPURenderContext3D";
 import { WebGPURenderElement3D } from "../../WebGPURenderElement3D";
+import { WebGPUMeshRenderBatchAgent } from "../WebGPUMeshRenderBatchAgent";
 import { BatchAgentSortUtil, renderNodeCustomData, SingleLeakList, WebGPUBatch_CullDataSet, WebGPUBatchQueue } from "./BatchDataUtil";
 import { OneBatchMark } from "./OneBatchMark";
 import { WebGPUMeshBathShaderInit } from "./WebGPUMeshBathShaderInit";
@@ -363,6 +364,11 @@ export class BatchCullPass {
             this.buffer_InstanceData.set(node.transform.worldMatrix.elements, instanceIndex);
             //TODO lightmap set
             node._worldParams.writeTo(this.buffer_InstanceData, instanceIndex + this._worldParamsOffset);
+
+            let record = (node.customData as renderNodeCustomData).batchRecoards;
+            for (var j = 0; j < record.length; j++) {
+                record[j].batchMark && (record[j].batchMark.notifyChange());
+            }
         }
         this.bufferUpdate_CullNodes.x = Math.min(this.bufferUpdate_CullNodes.x, min);
         this.bufferUpdate_CullNodes.y = Math.max(this.bufferUpdate_CullNodes.y, max);
@@ -432,8 +438,6 @@ export class BatchCullPass {
         this._cullElementCount = elementCount;
         this.deviceBuffer_batchPosBuffer.setData(this.batchPosBuffer, 0, 0, elements.length * 4);
         this.deviceBuffer_renderElementsInfo.setData(this.buffer_renderElementsInfo, 0, 0, this._cullElementCount * 2 * 4);
-
-
     }
 
     setCullingCamera(cameraCullInfo: CameraCullInfo[], directLightCullInfo: ShadowCullInfo[], spotCullInfo: CameraCullInfo[]) {
@@ -468,19 +472,24 @@ export class BatchCullPass {
     }
 
     private _getResultParamsArray: Uint32Array = new Uint32Array(8);
-    appendRenderELement(cullMode: BatchCullMode, cullInfoIndex: number, batchQueue: WebGPUBatchQueue, cullData: any, context: WebGPURenderContext3D) {
+    appendRenderELement(cullMode: BatchCullMode, cullInfoIndex: number, batchQueue: WebGPUBatchQueue, cullData: any, context: WebGPURenderContext3D, agnet: WebGPUMeshRenderBatchAgent) {
         if (this._cullElementCount == 0)
             return;
         let bitOffset;
         let isShadow: boolean;
+        let cullChange: boolean;
+        let oldRes: boolean;
         switch (cullMode) {
             case BatchCullMode.Camera:
                 bitOffset = 0;
                 isShadow = false;
+                cullChange = agnet._cameraChangeMask == Stat.loopCount;
+
                 break;
             case BatchCullMode.DirectLight:
                 bitOffset = 1 + cullInfoIndex;
                 isShadow = true;
+                cullChange = agnet._dirCullChangeMask == Stat.loopCount;
                 break;
             case BatchCullMode.Spot:
                 bitOffset = 5;
@@ -498,6 +507,7 @@ export class BatchCullPass {
         this._getCullInfoCommandBuffer.executeCMDs();
         this._getCullInfoCommandBuffer.clearCMDs();
         this._quickSortList.length = 0;
+
         for (var i = 0, n = this.oneBatchMarks.elements.length; i < n; i++) {
             let batchMark = this.oneBatchMarks.elements[i];
             if (batchMark && batchMark.indexOfCullPass != -1 && batchMark.canBatch) {
@@ -505,13 +515,22 @@ export class BatchCullPass {
                     if (context.cameraUpdateMask == batchMark.cullUpdateMark) {
                         //batchQueue.opaqueQueue.addRenderElement(batchMark.renderElement);
                         this._quickSortList.add(batchMark.renderElement);
+                    } else if (!cullChange && batchMark.stateChangeMask != Stat.loopCount) {
+                        let oldRes = (cullMode == BatchCullMode.Camera) ? batchMark.cullAdditionalInfo.camCullRes : batchMark.cullAdditionalInfo.dirCullRes;
+                        if (oldRes)
+                            this._quickSortList.add(batchMark.renderElement);
                     } else {
+                        let res: boolean = false;
                         if (WebGPUBatch_CullDataSet.quickOneMarkBatchCull(batchMark, cullMode, cullData, context.cameraUpdateMask, cullInfoIndex)) {
                             this._quickSortList.add(batchMark.renderElement);
+                            res = true;
                         }
+                        if ((cullMode == BatchCullMode.Camera))
+                            batchMark.cullAdditionalInfo.camCullRes = res;
+                        else
+                            batchMark.cullAdditionalInfo.dirCullRes = res;
                     }
                 }
-
             }
         }
         BatchAgentSortUtil.quickSortInPlace(this._quickSortList.elements, 0, this._quickSortList.length - 1);

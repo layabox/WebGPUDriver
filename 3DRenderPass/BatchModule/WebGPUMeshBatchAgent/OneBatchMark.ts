@@ -18,6 +18,21 @@ import { renderNodeCustomData, WebGPUInstanceStateInfo, WebGPUMeshInstanceUtil }
 import { WebGPUMeshBathShaderInit } from "./WebGPUMeshBathShaderInit";
 import { WebGPUMeshInstanceRenderElement } from "./WebGPUMeshInstanceRenderElement";
 
+/**
+ * 用来加速裁剪的数据结构
+ */
+class CullAdditionalInfo {
+    //camera
+    camCullRes: boolean = false;
+    preCameraCullNode: WebGPUBaseRenderNode = null;
+
+    //Dirlight
+    dirCullRes: boolean = false;
+    preDirCullNode: WebGPUBaseRenderNode = null;
+
+}
+
+
 export class OneBatchMark {
     private _instanceStateInfo: WebGPUInstanceStateInfo;
     private _needCreateRenderElement = false;
@@ -42,15 +57,19 @@ export class OneBatchMark {
     castShadow: boolean = false;
 
     cullUpdateMark: number = 0;//用来判断是否裁剪成功
-
-    preCameraCullNode: WebGPUBaseRenderNode;
-    preDirCullNode: WebGPUBaseRenderNode;
+    stateChangeMask: number = -1;//用来判断OneBatch是否有删除和移动
+    cullAdditionalInfo: CullAdditionalInfo;//用来加速cpu裁剪的结构体
     private _cacheUseNode: WebGPUBaseRenderNode;
+
+    notifyChange(): void {
+        this.stateChangeMask = Stat.loopCount;
+    }
 
     constructor(owner: BatchCullPass, agent: WebGPUMeshRenderBatchAgent) {
         this.owner = owner;
         this.agent = agent;
         this.batchRenderList = new SingletonList();
+        this.cullAdditionalInfo = new CullAdditionalInfo();
     }
 
     private _createRenderElement() {
@@ -163,6 +182,7 @@ export class OneBatchMark {
         this.elementCount = this.batchRenderList.length;
         this.owner.needUpdateElemenetIndex = true;
         this.needReSetElementIndexBuffer = true;
+        this.notifyChange();
         if (this.batchRenderList.length > 1 && !this.canBatch) {
             this.canBatch = true;
             this.owner.addOneBatchMark(this);
@@ -185,7 +205,7 @@ export class OneBatchMark {
         this.elementCount = this.batchRenderList.length;
         this.owner.needUpdateElemenetIndex = true;
         this.needReSetElementIndexBuffer = true;
-
+        this.notifyChange();
         if (element.owner == this._cacheUseNode) {
             this._cacheUseNode = this.batchRenderList.elements[0].owner;
             this.renderNode.shaderData = this._cacheUseNode.shaderData;
