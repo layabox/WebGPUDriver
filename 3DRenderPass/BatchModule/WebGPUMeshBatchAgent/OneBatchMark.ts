@@ -193,12 +193,12 @@ export class OneBatchMark {
 
     removeElement(element: WebGPURenderElement3D) {
         //batch 自身的Bound
-        if (element.owner == this.preCameraCullNode) {
-            this.preCameraCullNode = null;
+        if (element.owner == this.cullAdditionalInfo.preCameraCullNode) {
+            this.cullAdditionalInfo.preCameraCullNode = null;
             this.owner._cacheCameraPreCullList.remove(element.owner);
         }
-        if (element.owner == this.preDirCullNode) {
-            this.preDirCullNode = null;
+        if (element.owner == this.cullAdditionalInfo.preDirCullNode) {
+            this.cullAdditionalInfo.preDirCullNode = null;
             this.owner._cacheDirPreCullList.remove(element.owner);
         }
         this.batchRenderList.remove(element);

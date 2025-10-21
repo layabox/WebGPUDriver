@@ -59,7 +59,7 @@ export class WebGPURenderGeometry implements IRenderGeometryElement {
     _drawArrayInfo: SingletonList<number>;
 
     /**@internal  WebGPUDrawElementInfo array 1 elementStart 2 elementStart 2 elementCount*/
-    _drawElementInfo: SingletonList<number>;
+    _drawElementInfo: FastSinglelist<number>;
 
     /**@internal */
     _drawElementInfo0: boolean = false;    //单个_drawElementInfo的优化
@@ -187,10 +187,9 @@ export class WebGPURenderGeometry implements IRenderGeometryElement {
     }
 
     setDrawElemenParams(count: number, offset: number): void {
-
         this._drawElementInfo.add(offset);
-        this._drawElementInfo.add(count)
-        this._drawElementInfo0 = (this._drawElementInfo.length == 2);
+        this._drawElementInfo.add(count);
+        // this._drawElementInfo0 = (this._drawElementInfo.length == 2);
     }
 
     setInstanceRenderOffset(offset: number, instanceCount: number) {
@@ -252,7 +251,7 @@ export class WebGPURenderGeometry implements IRenderGeometryElement {
         if (indexBuffer) {
             indexByte = this.gpuIndexByte;
             encoder.setIndexBuffer(indexBuffer.source, this.gpuIndexFormat);
-          //  enc.setIndexBuffer(indexBuffer.source._source, this.gpuIndexFormat, 0, indexBuffer.source._size);
+            //  enc.setIndexBuffer(indexBuffer.source._source, this.gpuIndexFormat, 0, indexBuffer.source._size);
         }
 
         //绘制的三角形数量

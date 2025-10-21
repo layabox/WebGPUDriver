@@ -16,7 +16,7 @@ import { WebGPURenderGeometry } from "../../../RenderDevice/WebGPURenderGeometry
 import { WebGPUVertexBuffer } from "../../../RenderDevice/WebGPUVertexBuffer";
 import { WebGPUBaseRenderNode } from "../../WebGPUBaseRenderNode";
 import { WebGPURenderElement3D } from "../../WebGPURenderElement3D";
-import { WebGPUMeshBatchCPUCullNodeList, WebGPUMeshBatchCPUCullResoult } from "../WebGPUMeshRenderBatchAgent";
+import { WebGPUMeshBatchCPUCullNodeList, WebGPUMeshBatchCPUCullResult } from "../WebGPUMeshRenderBatchAgent";
 import { OneBatchMark } from "./OneBatchMark";
 export interface WebGPUInstanceStateInfo {
     state: WebGPUBufferState;
@@ -292,20 +292,22 @@ export class WebGPUBatch_CullDataSet {
      * @param transparent
      * @param context
      */
-    static cullByCameraCullInfo2(cameraCullInfo: CameraCullInfo, cullNodeManager: WebGPUMeshBatchCPUCullNodeList, cullOutResoult: WebGPUMeshBatchCPUCullResoult, transparent: RenderListQueue, context: IRenderContext3D) {
+    static cullByCameraCullInfo2(cameraCullInfo: CameraCullInfo, cullNodeManager: WebGPUMeshBatchCPUCullNodeList, cullOutResoult: WebGPUMeshBatchCPUCullResult, transparent: RenderListQueue, context: IRenderContext3D) {
         let list: SingletonList<WebGPUBaseRenderNode>;
         let opaqueRes: FastSinglelist<WebGPURenderElement3D>;
         let transRes: FastSinglelist<WebGPURenderElement3D>;
         //dynamic
         list = cullNodeManager._dynamicCullList;
-        opaqueRes = cullOutResoult._dynamicCullResoult;
+        opaqueRes = cullOutResoult._dynamicCullResult;
         transRes = transparent.elements as FastSinglelist<WebGPURenderElement3D>;
         WebGPUBatch_CullDataSet._commonCullByCameraCullInfo(cameraCullInfo, list.length, context, list, opaqueRes, transRes);
         //static
         if (cullOutResoult.needCullStatic) {
             list = cullNodeManager._staticCullList;
-            opaqueRes = cullOutResoult._staticOpaqueCullResoult;
-            transRes = cullOutResoult._staticTransCullResoult;
+            opaqueRes = cullOutResoult._staticOpaqueCullResult;
+            opaqueRes.clear();
+            transRes = cullOutResoult._staticTransCullResult;
+            opaqueRes.clear();
             WebGPUBatch_CullDataSet._commonCullByCameraCullInfo(cameraCullInfo, list.length, context, list, opaqueRes, transRes);
         }
         //oneBathPre
@@ -351,19 +353,19 @@ export class WebGPUBatch_CullDataSet {
       * @param opaqueList
       * @param context
       */
-    static cullDirectLightShadow2(shadowCullInfo: ShadowCullInfo, cullNodeManager: WebGPUMeshBatchCPUCullNodeList, cullOutResoult: WebGPUMeshBatchCPUCullResoult,
+    static cullDirectLightShadow2(shadowCullInfo: ShadowCullInfo, cullNodeManager: WebGPUMeshBatchCPUCullNodeList, cullOutResoult: WebGPUMeshBatchCPUCullResult,
         context: IRenderContext3D) {
         let list: SingletonList<WebGPUBaseRenderNode>;
         let opaqueRes: FastSinglelist<WebGPURenderElement3D>;
 
         //dynamic
         list = cullNodeManager._dynamicCullList;
-        opaqueRes = cullOutResoult._dynamicCullResoult;
+        opaqueRes = cullOutResoult._dynamicCullResult;
         WebGPUBatch_CullDataSet._commonCullByDirectLightShadow(shadowCullInfo, list, list.length, opaqueRes, context);
         //static
         if (cullOutResoult.needCullStatic) {
             list = cullNodeManager._staticCullList;
-            opaqueRes = cullOutResoult._staticOpaqueCullResoult;
+            opaqueRes = cullOutResoult._staticOpaqueCullResult;
             WebGPUBatch_CullDataSet._commonCullByDirectLightShadow(shadowCullInfo, list, list.length, opaqueRes, context);
         }
         //oneBathPre
