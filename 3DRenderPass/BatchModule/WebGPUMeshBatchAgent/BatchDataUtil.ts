@@ -634,6 +634,27 @@ export class MergeMeshUtil {
         newGeoemtty.indexFormat = IndexFormat.UInt32;
         return mergeInfo;
     }
+
+    static getMergeInfoNoIns(mergeGeometry: WebGPURenderGeometry, outIndexOffsetCount: Vector2) {
+        let stateInfo = mergeGeometry.getStateCacheID();
+        let mergeVertex = mergeGeometry._bufferState._vertexBuffers[0];
+        let mergeIndex = mergeGeometry._bufferState._bindedIndexBuffer;
+        let mergeInfo: BatchMergeVertexInfo;
+        let indexByteScale = 1;
+        if (mergeGeometry.indexFormat == IndexFormat.UInt16) {
+            indexByteScale = 2;
+        }
+        mergeInfo = MergeMeshUtil.vertexStateMap.get(stateInfo);
+        if (!mergeInfo) {
+            mergeInfo = new BatchMergeVertexInfo(mergeVertex.getNativeBuffer()._size, mergeIndex.getNativeBuffer()._size * indexByteScale, mergeVertex);
+            MergeMeshUtil.vertexStateMap.set(stateInfo, mergeInfo);
+        } else {
+            mergeInfo = MergeMeshUtil.vertexStateMap.get(stateInfo);
+        }
+        mergeInfo.addMesh(mergeVertex, mergeIndex, outIndexOffsetCount);
+        return mergeInfo;
+    }
+
 }
 
 export class BatchAgentSortUtil {
