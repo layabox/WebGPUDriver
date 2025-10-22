@@ -515,6 +515,11 @@ export class BatchCullPass {
                     if (context.cameraUpdateMask == batchMark.cullUpdateMark) {
                         //batchQueue.opaqueQueue.addRenderElement(batchMark.renderElement);
                         this._quickSortList.add(batchMark.renderElement);
+                        if (cullMode == BatchCullMode.Camera) {
+                            batchMark.cullAdditionalInfo.camCullRes = true;
+                        } else {
+                            batchMark.cullAdditionalInfo.dirCullRes = true;
+                        }
                     } else if (!cullChange && batchMark.stateChangeMask != Stat.loopCount) {
                         let oldRes = (cullMode == BatchCullMode.Camera) ? batchMark.cullAdditionalInfo.camCullRes : batchMark.cullAdditionalInfo.dirCullRes;
                         if (oldRes)

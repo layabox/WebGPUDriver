@@ -463,7 +463,7 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
                         let batchmark = batchMarks.elements[i];
                         if (batchmark) {
                             if (batchmark.stateChangeMask == Stat.loopCount && (batchmark.cullAdditionalInfo.preCameraCullNode != null)) {
-                                this._cpuCullList.add(batchmark.cullAdditionalInfo.preCameraCullNode);
+                                this._cpuCullList._oneBatchCullList.add(batchmark.cullAdditionalInfo.preCameraCullNode);
                             }
                         }
                     }
@@ -494,7 +494,7 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
                         let batchmark = batchMarks.elements[i];
                         if (batchmark) {
                             if (batchmark.stateChangeMask == Stat.loopCount && (batchmark.cullAdditionalInfo.preDirCullNode != null)) {
-                                this._cpuCullList.add(batchmark.cullAdditionalInfo.preDirCullNode);
+                                this._cpuCullList._oneBatchCullList.add(batchmark.cullAdditionalInfo.preDirCullNode);
                             }
                         }
                     }
