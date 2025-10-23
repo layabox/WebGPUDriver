@@ -333,6 +333,8 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
         this._baseRenderList.remove(baseNode);
         //从数据中删除
         this._removeBatchMark(baseNode);
+        this._changeElementBatchMark.remove(baseNode);
+        this._changeInstanceData.remove(baseNode);
         return true;
     }
 
