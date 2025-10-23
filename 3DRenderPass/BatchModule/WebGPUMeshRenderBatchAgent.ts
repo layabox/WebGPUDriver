@@ -502,7 +502,7 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
                 //裁剪
                 WebGPUBatch_CullDataSet.cullDirectLightShadow2(cullInfo, this._cpuCullList, this._cpuDirCullResoult, context);
                 //组织queue
-                this._cpuCameraCullResult.mergeResoult(moduleBatchQueue.opaqueQueue, null);
+                this._cpuDirCullResoult.mergeResoult(moduleBatchQueue.opaqueQueue, null);
                 break;
             case BatchCullMode.Spot:
                 // cullInfo = this._spotCullInfo[cullInfoIndex];

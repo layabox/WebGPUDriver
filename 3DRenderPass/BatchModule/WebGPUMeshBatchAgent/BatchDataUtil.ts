@@ -307,7 +307,7 @@ export class WebGPUBatch_CullDataSet {
             opaqueRes = cullOutResoult._staticOpaqueCullResult;
             opaqueRes.clear();
             transRes = cullOutResoult._staticTransCullResult;
-            opaqueRes.clear();
+            transRes.clear();
             WebGPUBatch_CullDataSet._commonCullByCameraCullInfo(cameraCullInfo, list.length, context, list, opaqueRes, transRes);
         }
         //oneBathPre
@@ -366,6 +366,7 @@ export class WebGPUBatch_CullDataSet {
         if (cullOutResoult.needCullStatic) {
             list = cullNodeManager._staticCullList;
             opaqueRes = cullOutResoult._staticOpaqueCullResult;
+            opaqueRes.clear();
             WebGPUBatch_CullDataSet._commonCullByDirectLightShadow(shadowCullInfo, list, list.length, opaqueRes, context);
         }
         //oneBathPre
