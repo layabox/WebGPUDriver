@@ -115,7 +115,7 @@ export abstract class WebGPURenderEncoder {
 
     protected currentBindVertexBuffer: WebGPUBuffer[] = [];
 
-    protected currentBindIndexBuffer: WebGPUBuffer;
+    protected currentBindIndexBuffer: GPUBuffer;
 
     constructor(isBundle: boolean = false) {
         this.isBundle = isBundle;
@@ -143,9 +143,9 @@ export abstract class WebGPURenderEncoder {
     }
 
     setIndexBuffer(buffer: WebGPUBuffer, indexFormat: GPUIndexFormat) {
-        if (this.currentBindIndexBuffer != buffer) {
+        if (this.currentBindIndexBuffer != buffer._source) {
             this.encoder.setIndexBuffer(buffer._source, indexFormat, 0, buffer._size);
-            this.currentBindIndexBuffer = buffer;
+            this.currentBindIndexBuffer = buffer._source;
         }
     }
 
