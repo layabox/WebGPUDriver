@@ -276,6 +276,7 @@ export class WebGPURenderElement3D implements IRenderElement3D, IRenderPipelineI
         }
     }
 
+    protected _uploadUBODataMask: number = -1;
 
     /**
      * 渲染前更新,更新所有Buffer
@@ -325,7 +326,10 @@ export class WebGPURenderElement3D implements IRenderElement3D, IRenderPipelineI
             this._needUpdatePipeline();
         }
 
-        this._updateNodeUBO();
+        if (this._uploadUBODataMask != Stat.loopCount) {
+            this._updateNodeUBO();
+            this._uploadUBODataMask = Stat.loopCount;
+        }
 
         // material ubo
         this._materialUBO && this._materialUBO.upload();
