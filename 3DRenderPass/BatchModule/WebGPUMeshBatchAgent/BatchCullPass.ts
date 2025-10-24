@@ -471,6 +471,44 @@ export class BatchCullPass {
         this._computeCommandBuffer.clearCMDs();
     }
 
+    applyGetResoultCull(cullMode: BatchCullMode, cullInfoIndex: number, agent: WebGPUMeshRenderBatchAgent) {
+        if (this._cullElementCount == 0)
+            return;
+        let bitOffset;
+        let isShadow: boolean;
+        let cullChange: boolean;
+        let oldRes: boolean;
+        switch (cullMode) {
+            case BatchCullMode.Camera:
+                bitOffset = 0;
+                isShadow = false;
+                cullChange = agent._cameraChangeMask == Stat.loopCount;
+                break;
+
+            case BatchCullMode.DirectLight:
+                bitOffset = 1 + cullInfoIndex;
+                isShadow = true;
+                cullChange = agent._dirCullChangeMask == Stat.loopCount;
+                break;
+
+            case BatchCullMode.Spot:
+                bitOffset = 5;
+                isShadow = true;
+                break;
+        }
+        this._getResultParamsArray[0] = this.oneBatchMarks.elements.length;
+        this._getResultParamsArray[1] = this._cullElementCount;
+        this._getResultParamsArray[2] = bitOffset;
+        // v4.se(this.oneBatchMarks.elements.length, this._cullElementCount, bitOffset,   this._getResultParamsArray);////x:max batchCount y:elementCount z:cullobitData  
+        this._getResoultShaderData.setBuffer(Shader3D.propertyNameToID("u_getResultParamsArray"), this._getResultParamsArray as any);
+        this._dispartchParams.set(Math.ceil(this.oneBatchMarks.elements.length / BatchCullPass.CULLING_WORKGROUP_SIZE), 1, 1);
+        this._getCullInfoCommandBuffer.addDispatchCommand(this._getCullResoultShader, "clearComputeMain", this._shaderDefine, this._getResoultShaderList, this._dispartchParams);
+        this._dispartchParams.set(Math.ceil(this._cullElementCount / BatchCullPass.CULLING_WORKGROUP_SIZE), 1, 1);
+        this._getCullInfoCommandBuffer.addDispatchCommand(this._getCullResoultShader, "getCullResoultComputeMain", this._shaderDefine, this._getResoultShaderList, this._dispartchParams);
+        this._getCullInfoCommandBuffer.executeCMDs();
+        this._getCullInfoCommandBuffer.clearCMDs();
+    }
+
     private _getResultParamsArray: Uint32Array = new Uint32Array(8);
     appendRenderELement(cullMode: BatchCullMode, cullInfoIndex: number, batchQueue: WebGPUBatchQueue, cullData: any, context: WebGPURenderContext3D, agnet: WebGPUMeshRenderBatchAgent) {
         if (this._cullElementCount == 0)

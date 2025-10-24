@@ -250,7 +250,7 @@ export class WebGPUBatch_CullDataSet {
         dataUint32[index + 31] = 0;//cullMask
     }
 
-    static _commonCullByCameraCullInfo(cameraCullInfo: CameraCullInfo, count: number, context: IRenderContext3D, list: SingletonList<WebGPUBaseRenderNode>, opaqueList: SingletonList<WebGPURenderElement3D>, transparent: SingletonList<WebGPURenderElement3D>) {
+    static _commonCullByCameraCullInfo(cameraCullInfo: CameraCullInfo, count: number, context: IRenderContext3D, list: SingletonList<WebGPUBaseRenderNode>, opaqueList: SingletonList<WebGPURenderElement3D>, transparent: SingletonList<WebGPURenderElement3D>, cullOutResoult: WebGPUMeshBatchCPUCullResult) {
         const boundFrustum = cameraCullInfo.boundFrustum;
         const cullMask = cameraCullInfo.cullingMask;
         const staticMask = cameraCullInfo.staticMask;
@@ -266,6 +266,9 @@ export class WebGPUBatch_CullDataSet {
             if (render._needRender(boundFrustum)) {
                 render.distanceForSort = Vector3.distanceSquared(render.bounds._imp.getCenter(), cameraCullInfo.position);
                 render._renderUpdatePre(context);
+                if (render.renderNodeType == BaseRenderType.SkinnedMeshRender) {
+                    cullOutResoult.forwardNeedUpdateNode.add(render);
+                }
                 let element: WebGPURenderElement3D;
                 const elements = render.renderelements as WebGPURenderElement3D[];
                 let recoards = (render.customData as renderNodeCustomData).batchRecoards;
@@ -274,7 +277,7 @@ export class WebGPUBatch_CullDataSet {
                     let recoard = recoards[j];
                     if (recoard.canBatch && recoard.batchMark.canBatch) {
                         recoard.batchMark.cullUpdateMark = updateMask;
-                        continue;
+                        // continue;
                     }
                     if (element.materialRenderQueue > 2500)
                         transparent.add(element);
@@ -300,7 +303,8 @@ export class WebGPUBatch_CullDataSet {
         list = cullNodeManager._dynamicCullList;
         opaqueRes = cullOutResoult._dynamicCullResult;
         transRes = transparent.elements as FastSinglelist<WebGPURenderElement3D>;
-        WebGPUBatch_CullDataSet._commonCullByCameraCullInfo(cameraCullInfo, list.length, context, list, opaqueRes, transRes);
+        cullOutResoult.forwardNeedUpdateNode.clear();
+        WebGPUBatch_CullDataSet._commonCullByCameraCullInfo(cameraCullInfo, list.length, context, list, opaqueRes, transRes, cullOutResoult);
         //static
         if (cullOutResoult.needCullStatic) {
             list = cullNodeManager._staticCullList;
@@ -308,16 +312,16 @@ export class WebGPUBatch_CullDataSet {
             opaqueRes.clear();
             transRes = cullOutResoult._staticTransCullResult;
             transRes.clear();
-            WebGPUBatch_CullDataSet._commonCullByCameraCullInfo(cameraCullInfo, list.length, context, list, opaqueRes, transRes);
+            WebGPUBatch_CullDataSet._commonCullByCameraCullInfo(cameraCullInfo, list.length, context, list, opaqueRes, transRes, cullOutResoult);
         }
         //oneBathPre
         list = cullNodeManager._oneBatchCullList;
         opaqueRes = cullOutResoult._tempList;
         transRes = cullOutResoult._tempList;
-        WebGPUBatch_CullDataSet._commonCullByCameraCullInfo(cameraCullInfo, list.length, context, list, opaqueRes, transRes);
+        WebGPUBatch_CullDataSet._commonCullByCameraCullInfo(cameraCullInfo, list.length, context, list, opaqueRes, transRes, cullOutResoult);
     }
 
-    static _commonCullByDirectLightShadow(shadowCullInfo: ShadowCullInfo, list: SingletonList<WebGPUBaseRenderNode>, count: number, opaqueList: SingletonList<WebGPURenderElement3D>, context: IRenderContext3D): void {
+    static _commonCullByDirectLightShadow(shadowCullInfo: ShadowCullInfo, list: SingletonList<WebGPUBaseRenderNode>, count: number, opaqueList: SingletonList<WebGPURenderElement3D>, context: IRenderContext3D, cullOutResoult: WebGPUMeshBatchCPUCullResult): void {
         let updateMask = context.cameraUpdateMask;
         let elements: Array<WebGPUBaseRenderNode> = list.elements;
         for (let i = 0; i < count; i++) {
@@ -328,6 +332,9 @@ export class WebGPUBatch_CullDataSet {
                 if (FrustumCulling.cullingRenderBounds(render.bounds, shadowCullInfo)) {
                     render.distanceForSort = Vector3.distanceSquared(render.bounds._imp.getCenter(), shadowCullInfo.position); //TODO:合并计算浪费,或者合并后取平均值
                     render._renderUpdatePre(context);
+                    if (render.renderNodeType == BaseRenderType.SkinnedMeshRender) {
+                        cullOutResoult.forwardNeedUpdateNode.add(render);
+                    }
                     let element: WebGPURenderElement3D;
                     const elements = render.renderelements as WebGPURenderElement3D[];
                     let recoards = (render.customData as renderNodeCustomData).batchRecoards;
@@ -357,22 +364,22 @@ export class WebGPUBatch_CullDataSet {
         context: IRenderContext3D) {
         let list: SingletonList<WebGPUBaseRenderNode>;
         let opaqueRes: FastSinglelist<WebGPURenderElement3D>;
-
+        cullOutResoult.forwardNeedUpdateNode.clear();
         //dynamic
         list = cullNodeManager._dynamicCullList;
         opaqueRes = cullOutResoult._dynamicCullResult;
-        WebGPUBatch_CullDataSet._commonCullByDirectLightShadow(shadowCullInfo, list, list.length, opaqueRes, context);
+        WebGPUBatch_CullDataSet._commonCullByDirectLightShadow(shadowCullInfo, list, list.length, opaqueRes, context, cullOutResoult);
         //static
         if (cullOutResoult.needCullStatic) {
             list = cullNodeManager._staticCullList;
             opaqueRes = cullOutResoult._staticOpaqueCullResult;
             opaqueRes.clear();
-            WebGPUBatch_CullDataSet._commonCullByDirectLightShadow(shadowCullInfo, list, list.length, opaqueRes, context);
+            WebGPUBatch_CullDataSet._commonCullByDirectLightShadow(shadowCullInfo, list, list.length, opaqueRes, context, cullOutResoult);
         }
         //oneBathPre
         list = cullNodeManager._oneBatchCullList;
         opaqueRes = cullOutResoult._tempList;
-        WebGPUBatch_CullDataSet._commonCullByDirectLightShadow(shadowCullInfo, list, list.length, opaqueRes, context);
+        WebGPUBatch_CullDataSet._commonCullByDirectLightShadow(shadowCullInfo, list, list.length, opaqueRes, context, cullOutResoult);
 
     }
 
