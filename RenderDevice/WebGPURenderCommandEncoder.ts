@@ -217,10 +217,11 @@ export abstract class WebGPURenderEncoder {
 
         let indexByte = 2; //index的字节数
 
-        vertexBuffers.forEach((vb, i) => this.encoder.setVertexBuffer(i, vb.source._source, 0, vb.source._size));
+        vertexBuffers.forEach((vb, i) => this.setVertexBuffer(i, vb.source));
         if (indexBuffer) {
             indexByte = geometry.gpuIndexByte;
-            this.encoder.setIndexBuffer(indexBuffer.source._source, geometry.gpuIndexFormat, 0, indexBuffer.source._size);
+            // this.encoder.setIndexBuffer(indexBuffer.source._source, geometry.gpuIndexFormat, 0, indexBuffer.source._size);
+            this.setIndexBuffer(indexBuffer.source, geometry.gpuIndexFormat);
         }
 
         //绘制的三角形数量
