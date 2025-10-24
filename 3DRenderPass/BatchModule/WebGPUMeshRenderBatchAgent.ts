@@ -80,7 +80,7 @@ export class WebGPUMeshBatchCPUCullResult {
         }
 
         if (trans) {
-            trans.clear();
+            // trans.clear();
             elements = this._staticTransCullResult.elements;
             for (var i = 0, n = this._staticTransCullResult.length; i < n; i++) {
                 trans.addRenderElement(elements[i]);
