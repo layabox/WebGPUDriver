@@ -337,7 +337,7 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
         this._removeBatchMark(baseNode);
         this._changeElementBatchMark.remove(baseNode);
         this._changeInstanceData.remove(baseNode);
-        this._canKipCull = false;
+        this._canKipCull = Stat.loopCount;
         return true;
     }
 
@@ -436,13 +436,12 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
         this._spotCullInfo = spotCullInfo;
     }
     private _kipCullCount: number = 3;
-    private _canKipCull: boolean = true;
+    private _canKipCull: number = -1;
 
     appendRenderElement(cullMode: BatchCullMode, cullInfoIndex: number, context: WebGPURenderContext3D): IModuleAgentResource {
-        if (Stat.loopCount % 3 != 0 && this._canKipCull) {
+        if (Stat.loopCount % 3 != 0 && this._canKipCull != Stat.loopCount) {
             return this.appendRenderElementUseForward(cullMode, cullInfoIndex, context);
         }
-        this._canKipCull = true;
         if (this._list.length > 0 || this._checkCPUCullList.length > 0) {
             this._cullpassRun(context);
         }
