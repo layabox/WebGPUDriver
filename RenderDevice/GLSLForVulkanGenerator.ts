@@ -114,6 +114,8 @@ ${vertexCode}
             }
             vertexCode = resVS.preprocessed_code;
 
+            vertexCode = renameMainFunction(vertexCode, "main_vs");
+
             let fs = `layout(std140, column_major) uniform;
 #define varying in
 out highp vec4 pc_fragColor;
@@ -793,4 +795,10 @@ function getShaderDataType(type: string) {
             return ShaderDataType.None;
     }
 
+}
+
+const mainFuncRegex = /\bvoid\s+main\s*\(\s*\)/;
+function renameMainFunction(source: string, newName: string) {
+    const newCode = source.replace(mainFuncRegex, `void ${newName}()`);
+    return newCode;
 }
