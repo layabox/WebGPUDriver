@@ -35,7 +35,7 @@ class CullAdditionalInfo {
 
 export class OneBatchMark {
     private _instanceStateInfo: WebGPUInstanceStateInfo;
-    private _needCreateRenderElement = false;
+    _needCreateRenderElement = false;
     private _elementInfoArray: Uint32Array;//x renderNodeIdnex, y OneBatchIndex
     owner: BatchCullPass;
     agent: WebGPUMeshRenderBatchAgent;
@@ -72,7 +72,7 @@ export class OneBatchMark {
         this.cullAdditionalInfo = new CullAdditionalInfo();
     }
 
-    private _createRenderElement() {
+    _createRenderElement() {
         let renderElement = this.batchRenderList.elements[0];
         renderElement.owner._renderUpdatePre(WebGPURenderContext3D._instance);
         if (!this.renderElement) {
@@ -138,17 +138,17 @@ export class OneBatchMark {
     }
 
     cullInsert(cullMode: BatchCullMode, cullData: any, isShadow: boolean) {
-        this._needCreateRenderElement && this._createRenderElement();
+
         if (isShadow && this.castShadow) {
             if (this.castShadow) {
-                this._changeFlag()
+                this._changeFlag();
                 return true;//需要合并Bounds  
             }
             else
                 return false
         } else {
             if (((1 << this.renderLayer) & (cullData as CameraCullInfo).cullingMask) != 0) {
-                this._changeFlag()
+                this._changeFlag();
                 return true;//需要合并Bounds
             } else
                 return false;
@@ -172,7 +172,6 @@ export class OneBatchMark {
         } else {
             this.owner.buffer_renderElementsInfo.set(this._elementInfoArray, count * 2);
         }
-
     }
 
 
@@ -187,6 +186,7 @@ export class OneBatchMark {
             this.canBatch = true;
             this.owner.addOneBatchMark(this);
             this._needCreateRenderElement = true;
+            this.owner._needCreateRenderElementBatch.add(this);
             this.agent._checkCPUCullList.add(this.batchRenderList.elements[0].owner);
         }
     }

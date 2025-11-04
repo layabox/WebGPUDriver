@@ -22,7 +22,7 @@ import { WebGPUMeshRenderBatchAgent } from "../WebGPUMeshRenderBatchAgent";
 import { BatchAgentSortUtil, renderNodeCustomData, SingleLeakList, WebGPUBatch_CullDataSet, WebGPUBatchQueue } from "./BatchDataUtil";
 import { OneBatchMark } from "./OneBatchMark";
 import { WebGPUMeshBathShaderInit } from "./WebGPUMeshBathShaderInit";
-const LargeData: number = 100000000;
+const LargeData: number = Number.MAX_SAFE_INTEGER;
 
 //用来一个合批数据
 export class BatchCullPass {
@@ -146,7 +146,7 @@ export class BatchCullPass {
         //_maxBatchCount
         this.deviceBuffer_IndirectDrawBuffer = LayaGL.renderDeviceFactory.createDeviceBuffer(EDeviceBufferUsage.INDIRECT | EDeviceBufferUsage.STORAGE | EDeviceBufferUsage.COPY_DST) as WebGPUDeviceBuffer;
         this.deviceBuffer_IndirectDrawBuffer.setDataLength(this._maxBatchCount * 5 * 4);
-        this.buffer_IndirectDrawBuffer = new Uint32Array(this._maxBatchCount * 5 * 4);//Instance的ID存储在这里
+        this.buffer_IndirectDrawBuffer = new Uint32Array(this._maxBatchCount * 5);//Instance的ID存储在这里
 
         this.deviceBuffer_batchPosBuffer = LayaGL.renderDeviceFactory.createDeviceBuffer(EDeviceBufferUsage.STORAGE | EDeviceBufferUsage.COPY_DST) as WebGPUDeviceBuffer;
         this.deviceBuffer_batchPosBuffer.setDataLength(this._maxBatchCount * 4);
@@ -217,7 +217,7 @@ export class BatchCullPass {
         this.deviceBuffer_IndirectDrawBuffer = LayaGL.renderDeviceFactory.createDeviceBuffer(EDeviceBufferUsage.INDIRECT | EDeviceBufferUsage.STORAGE | EDeviceBufferUsage.COPY_DST) as WebGPUDeviceBuffer;
         this.deviceBuffer_IndirectDrawBuffer.setDataLength(this._maxBatchCount * 5 * 4);
         let oldBuffer = this.buffer_IndirectDrawBuffer;
-        this.buffer_IndirectDrawBuffer = new Uint32Array(this._maxBatchCount * 5 * 4);//Instance的ID存储在这里
+        this.buffer_IndirectDrawBuffer = new Uint32Array(this._maxBatchCount * 5);//Instance的ID存储在这里
         this.buffer_IndirectDrawBuffer.set(oldBuffer, 0);
         this.bufferUpdate_IndirectDrawBuffer.x = 0;
         this.bufferUpdate_IndirectDrawBuffer.y = this._maxBatchCount - 1;
@@ -399,8 +399,21 @@ export class BatchCullPass {
             this.bufferUpdate_InstanceData.y = -LargeData;
         }
     }
+    _needCreateRenderElementBatch: SingletonList<OneBatchMark> = new SingletonList();
 
     private _renderUpdatePre() {
+        let createElementCount = this._needCreateRenderElementBatch.length;
+        if (this._maxBatchCount <= this.oneBatchMarks.elements.length) {
+            this._extendBatchCountBuffer(this.oneBatchMarks.elements.length);
+        }
+
+        //更新IndirectDrawBuffer的update标记位
+        for (var i = 0; i < createElementCount; i++) {
+            let onebatch = this._needCreateRenderElementBatch.elements[i]
+            onebatch._needCreateRenderElement && onebatch._createRenderElement();
+        }
+        this._needCreateRenderElementBatch.clear();
+
         //更新IndirectDrawBuffer
         if (this.bufferUpdate_IndirectDrawBuffer.x <= this.bufferUpdate_IndirectDrawBuffer.y) {
             this.deviceBuffer_IndirectDrawBuffer.setData(
@@ -419,9 +432,7 @@ export class BatchCullPass {
         this.needUpdateElemenetIndex = false;
         let elements = this.oneBatchMarks.elements;
         let elementCount = 0;
-        if (elements.length > this._maxBatchCount) {
-            this._extendBatchCountBuffer(elements.length);
-        }
+
         for (var i = 0; i < elements.length; i++) {
             let oneBatch = elements[i];
             if (oneBatch && oneBatch.canBatch) {
@@ -466,9 +477,12 @@ export class BatchCullPass {
         this._dispartchParams.set(Math.ceil(this.renderNodes.elements.length / BatchCullPass.CULLING_WORKGROUP_SIZE), 1, 1);
 
         this._cullShaderData.setInt(Shader3D.propertyNameToID("u_computeMaxID"), this.renderNodes.elements.length);
-        this._computeCommandBuffer.addDispatchCommand(this._computeShader, "computeMain", this._shaderDefine, this._cullShaderList, this._dispartchParams);
-        this._computeCommandBuffer.executeCMDs();
-        this._computeCommandBuffer.clearCMDs();
+
+        if (this._dispartchParams.x > 0) {
+            this._computeCommandBuffer.addDispatchCommand(this._computeShader, "computeMain", this._shaderDefine, this._cullShaderList, this._dispartchParams);
+            this._computeCommandBuffer.executeCMDs();
+            this._computeCommandBuffer.clearCMDs();
+        }
     }
 
     applyGetResoultCull(cullMode: BatchCullMode, cullInfoIndex: number, agent: WebGPUMeshRenderBatchAgent) {
@@ -502,9 +516,13 @@ export class BatchCullPass {
         // v4.se(this.oneBatchMarks.elements.length, this._cullElementCount, bitOffset,   this._getResultParamsArray);////x:max batchCount y:elementCount z:cullobitData  
         this._getResoultShaderData.setBuffer(Shader3D.propertyNameToID("u_getResultParamsArray"), this._getResultParamsArray as any);
         this._dispartchParams.set(Math.ceil(this.oneBatchMarks.elements.length / BatchCullPass.CULLING_WORKGROUP_SIZE), 1, 1);
-        this._getCullInfoCommandBuffer.addDispatchCommand(this._getCullResoultShader, "clearComputeMain", this._shaderDefine, this._getResoultShaderList, this._dispartchParams);
+        if (this._dispartchParams.x > 0) {
+            this._getCullInfoCommandBuffer.addDispatchCommand(this._getCullResoultShader, "clearComputeMain", this._shaderDefine, this._getResoultShaderList, this._dispartchParams);
+        }
         this._dispartchParams.set(Math.ceil(this._cullElementCount / BatchCullPass.CULLING_WORKGROUP_SIZE), 1, 1);
-        this._getCullInfoCommandBuffer.addDispatchCommand(this._getCullResoultShader, "getCullResoultComputeMain", this._shaderDefine, this._getResoultShaderList, this._dispartchParams);
+        if (this._dispartchParams.x > 0) {
+            this._getCullInfoCommandBuffer.addDispatchCommand(this._getCullResoultShader, "getCullResoultComputeMain", this._shaderDefine, this._getResoultShaderList, this._dispartchParams);
+        }
         this._getCullInfoCommandBuffer.executeCMDs();
         this._getCullInfoCommandBuffer.clearCMDs();
     }
