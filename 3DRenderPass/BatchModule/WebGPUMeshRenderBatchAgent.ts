@@ -101,7 +101,7 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
     //RenderList
     protected _list: SingletonList<BaseRender>;
     protected _baseRenderList: SingletonList<WebGPUBaseRenderNode>;
-    protected _batchOpaqueMarks: any[];
+    protected _batchOpaqueMarks: Map<number, any>;
 
     //cullInfo
     //裁剪信息以及合批信息
@@ -132,7 +132,7 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
         this._cameraCullInfo = [];
         this._dirShadowCullInfo = [];
         this._spotCullInfo = [];
-        this._batchOpaqueMarks = [];
+        this._batchOpaqueMarks = new Map();
         this._list = new SingletonList();
         this._baseRenderList = new SingletonList();
         this._mainBatchQueue = new FastSinglelist();
@@ -158,7 +158,10 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
         const lightmapFlag = renderNode.lightmapIndex + 1;
         const lightProbeFlag = (renderNode.volumetricGI ? renderNode.volumetricGI._id : -1) + 1;
         const giId = (reflectFlag << 10) + (lightmapFlag << 20) + lightProbeFlag;
-        const data = this._batchOpaqueMarks[renderId] || (this._batchOpaqueMarks[renderId] = {});
+        if (!this._batchOpaqueMarks.has(renderId)) {
+            this._batchOpaqueMarks.set(renderId, {});
+        }
+        const data = this._batchOpaqueMarks.get(renderId);
         let batchmark = data[giId] || (data[giId] = new OneBatchMark(this._gpuCUllPass, this));
         return batchmark;
     }
@@ -350,6 +353,7 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
             case propertyChangeFlag.lightmap:
             case propertyChangeFlag.reflection:
                 this._changeElementBatchMark.add(baseRenerNode);
+                this._canKipCull = Stat.loopCount;
                 break;
             case propertyChangeFlag.transform:
             case propertyChangeFlag.lightmapData:
@@ -575,11 +579,12 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
         this._gpuCUllPass.release();
         this._gpuCUllPass = null;
 
-        for (var i of this._batchOpaqueMarks) {
-            for (var j of this._batchOpaqueMarks[i]) {
-                (this._batchOpaqueMarks[i] as OneBatchMark).release();
+        this._batchOpaqueMarks.forEach((value, key) => {
+            for (let j in value) {
+                (value[j] as OneBatchMark).release();
             }
-        }
+        });
+        this._batchOpaqueMarks.clear();
 
         this._list.clear();
         this._list = null;
