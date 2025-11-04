@@ -26,7 +26,7 @@ export class WebGPURenderPassHelper {
             }
 
             desc.depthStencilAttachment = {
-                view: tex.getTextureView(),
+                view: tex.getTextureView(true),
                 depthClearValue: isClearDepth ? clearDepthValue : 1,
                 depthLoadOp: isClearDepth ? 'clear' : 'load',
                 depthStoreOp: 'store'
@@ -43,7 +43,7 @@ export class WebGPURenderPassHelper {
                 let tex = rt._textures[index];
                 let view = tex.dimension === 3 /* TextureDimension.Texture2DArray */ && rt._arrayLayerIndex >= 0
                     ? (tex as any).getTextureViewForArrayLayer(rt._arrayLayerIndex)
-                    : tex.getTextureView();
+                    : tex.getTextureView(true);
 
                 let attachment: GPURenderPassColorAttachment = {
                     view: view,
@@ -51,7 +51,7 @@ export class WebGPURenderPassHelper {
                     storeOp: 'store'
                 };
                 if (tex.multiSamplers > 1) {
-                    attachment.resolveTarget = rt._texturesResolve[index].getTextureView();
+                    attachment.resolveTarget = rt._texturesResolve[index].getTextureView(true);
                 }
 
                 if (isClearColor) {
@@ -68,7 +68,7 @@ export class WebGPURenderPassHelper {
 
             if (rt._depthTexture) {
                 desc.depthStencilAttachment = {
-                    view: rt._depthTexture.getTextureView(),
+                    view: rt._depthTexture.getTextureView(true),
                     depthClearValue: isClearDepth ? clearDepthValue : 1,
                     depthLoadOp: isClearDepth ? 'clear' : 'load',
                     depthStoreOp: 'store'
