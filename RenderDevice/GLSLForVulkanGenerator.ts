@@ -114,6 +114,8 @@ ${vertexCode}
             }
             vertexCode = resVS.preprocessed_code;
 
+            vertexCode = renameMainFunction(vertexCode, "main_vs");
+
             let fs = `layout(std140, column_major) uniform;
 #define varying in
 out highp vec4 pc_fragColor;
@@ -850,8 +852,14 @@ function getShaderDataType(type: string) {
         default:
             return ShaderDataType.None;
     }
-
 }
+
+const mainFuncRegex = /\bvoid\s+main\s*\(\s*\)/;
+function renameMainFunction(source: string, newName: string) {
+    const newCode = source.replace(mainFuncRegex, `void ${newName}()`);
+    return newCode;
+}
+
 
 const ssboRegexCompat =
     /((?:layout\s*\([^)]*\)\s*)*)\s*((?:(?:readonly|writeonly|coherent|volatile|restrict)\s+)*)buffer\s+([A-Za-z_]\w*)\s*\{([\s\S]*?)\}\s*([A-Za-z_]\w*)?\s*;/g;

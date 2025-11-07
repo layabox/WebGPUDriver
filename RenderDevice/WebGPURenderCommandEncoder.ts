@@ -115,7 +115,7 @@ export abstract class WebGPURenderEncoder {
 
     protected currentBindVertexBuffer: WebGPUBuffer[] = [];
 
-    protected currentBindIndexBuffer: WebGPUBuffer;
+    protected currentBindIndexBuffer: GPUBuffer;
 
     constructor(isBundle: boolean = false) {
         this.isBundle = isBundle;
@@ -143,9 +143,9 @@ export abstract class WebGPURenderEncoder {
     }
 
     setIndexBuffer(buffer: WebGPUBuffer, indexFormat: GPUIndexFormat) {
-        if (this.currentBindIndexBuffer != buffer) {
+        if (this.currentBindIndexBuffer != buffer._source) {
             this.encoder.setIndexBuffer(buffer._source, indexFormat, 0, buffer._size);
-            this.currentBindIndexBuffer = buffer;
+            this.currentBindIndexBuffer = buffer._source;
         }
     }
 
@@ -217,10 +217,11 @@ export abstract class WebGPURenderEncoder {
 
         let indexByte = 2; //index的字节数
 
-        vertexBuffers.forEach((vb, i) => this.encoder.setVertexBuffer(i, vb.source._source, 0, vb.source._size));
+        vertexBuffers.forEach((vb, i) => this.setVertexBuffer(i, vb.source));
         if (indexBuffer) {
             indexByte = geometry.gpuIndexByte;
-            this.encoder.setIndexBuffer(indexBuffer.source._source, geometry.gpuIndexFormat, 0, indexBuffer.source._size);
+            // this.encoder.setIndexBuffer(indexBuffer.source._source, geometry.gpuIndexFormat, 0, indexBuffer.source._size);
+            this.setIndexBuffer(indexBuffer.source, geometry.gpuIndexFormat);
         }
 
         //绘制的三角形数量

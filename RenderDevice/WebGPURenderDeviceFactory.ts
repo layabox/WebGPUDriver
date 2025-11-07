@@ -35,6 +35,7 @@ import { WebGPUBindGroup, WebGPUBindGroupCache } from "./WebGPUBindGroupCache";
 import { WebGPUPipelineCache } from "./WebGPUPipelineCache";
 import { Vector2 } from "../../../maths/Vector2";
 import { WebDefineDatas } from "../../RenderModuleData/WebModuleData/WebDefineDatas";
+import { TextRenderConfig } from "../../../webgl/text/TextRenderConfig";
 
 export class WebGPUGlobalPipeLineCacheInfo {
     globalDefineData: WebDefineDatas;//用来判断宏是否改动  导致了shader变化
@@ -130,6 +131,8 @@ export class WebGPURenderDeviceFactory implements IRenderDeviceFactory {
         const gpuConfig = new WebGPUConfig();
         gpuConfig.alphaMode = "opaque";
         gpuConfig.colorSpace = "srgb"; //TODO 这里感觉会出问题
+        Config.useTextureArray=true;
+        TextRenderConfig.premultiplyAlpha=true;
         switch (Config.powerPreference) {
             case "default":
                 gpuConfig.powerPreference = "high-performance";

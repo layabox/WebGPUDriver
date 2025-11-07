@@ -18,9 +18,24 @@ import { renderNodeCustomData, WebGPUInstanceStateInfo, WebGPUMeshInstanceUtil }
 import { WebGPUMeshBathShaderInit } from "./WebGPUMeshBathShaderInit";
 import { WebGPUMeshInstanceRenderElement } from "./WebGPUMeshInstanceRenderElement";
 
+/**
+ * 用来加速裁剪的数据结构
+ */
+class CullAdditionalInfo {
+    //camera
+    camCullRes: boolean = false;
+    preCameraCullNode: WebGPUBaseRenderNode = null;
+
+    //Dirlight
+    dirCullRes: boolean = false;
+    preDirCullNode: WebGPUBaseRenderNode = null;
+
+}
+
+
 export class OneBatchMark {
     private _instanceStateInfo: WebGPUInstanceStateInfo;
-    private _needCreateRenderElement = false;
+    _needCreateRenderElement = false;
     private _elementInfoArray: Uint32Array;//x renderNodeIdnex, y OneBatchIndex
     owner: BatchCullPass;
     agent: WebGPUMeshRenderBatchAgent;
@@ -42,17 +57,22 @@ export class OneBatchMark {
     castShadow: boolean = false;
 
     cullUpdateMark: number = 0;//用来判断是否裁剪成功
+    stateChangeMask: number = -1;//用来判断OneBatch是否有删除和移动
+    cullAdditionalInfo: CullAdditionalInfo;//用来加速cpu裁剪的结构体
+    private _cacheUseNode: WebGPUBaseRenderNode;
 
-    preCameraCullNode: WebGPUBaseRenderNode;
-    preDirCullNode: WebGPUBaseRenderNode;
+    notifyChange(): void {
+        this.stateChangeMask = Stat.loopCount;
+    }
 
     constructor(owner: BatchCullPass, agent: WebGPUMeshRenderBatchAgent) {
         this.owner = owner;
         this.agent = agent;
         this.batchRenderList = new SingletonList();
+        this.cullAdditionalInfo = new CullAdditionalInfo();
     }
 
-    private _createRenderElement() {
+    _createRenderElement() {
         let renderElement = this.batchRenderList.elements[0];
         renderElement.owner._renderUpdatePre(WebGPURenderContext3D._instance);
         if (!this.renderElement) {
@@ -74,6 +94,7 @@ export class OneBatchMark {
 
         this._changeBufferState(renderElement);
         this.renderElement.geometry = this.renderGeometry;
+        this._cacheUseNode = renderElement.owner;
         let oldOwner = renderElement.owner.shaderData;
         this.renderNode = Laya3DRender.Render3DModuleDataFactory.createBaseRenderNode() as WebGPUBaseRenderNode;
 
@@ -88,8 +109,8 @@ export class OneBatchMark {
 
         this.owner.buffer_IndirectDrawBuffer[this.indexOfCullPass * 5] = this._Geo_IndexCount;
         this.owner.buffer_IndirectDrawBuffer[this.indexOfCullPass * 5 + 2] = this._Geo_IndexOffset;
-        this.owner.bufferUpdate_IndirectDrawBuffer.x = Math.min(this.owner.bufferUpdate_IndirectDrawBuffer.x, this.indexOfCullPass * 5);
-        this.owner.bufferUpdate_IndirectDrawBuffer.y = Math.max(this.owner.bufferUpdate_IndirectDrawBuffer.y, this.indexOfCullPass * 5 + 5);
+        this.owner.bufferUpdate_IndirectDrawBuffer.x = Math.min(this.owner.bufferUpdate_IndirectDrawBuffer.x, this.indexOfCullPass);
+        this.owner.bufferUpdate_IndirectDrawBuffer.y = Math.max(this.owner.bufferUpdate_IndirectDrawBuffer.y, this.indexOfCullPass);
         this.renderGeometry.clearRenderParams();
         this.renderGeometry.setIndirectDrawBuffer(this.owner.deviceBuffer_IndirectDrawBuffer, this.indexOfCullPass * 5 * 4);
         this.changeFlag = Stat.loopCount;
@@ -117,17 +138,17 @@ export class OneBatchMark {
     }
 
     cullInsert(cullMode: BatchCullMode, cullData: any, isShadow: boolean) {
-        this._needCreateRenderElement && this._createRenderElement();
+
         if (isShadow && this.castShadow) {
             if (this.castShadow) {
-                this._changeFlag()
+                this._changeFlag();
                 return true;//需要合并Bounds  
             }
             else
                 return false
         } else {
             if (((1 << this.renderLayer) & (cullData as CameraCullInfo).cullingMask) != 0) {
-                this._changeFlag()
+                this._changeFlag();
                 return true;//需要合并Bounds
             } else
                 return false;
@@ -151,7 +172,6 @@ export class OneBatchMark {
         } else {
             this.owner.buffer_renderElementsInfo.set(this._elementInfoArray, count * 2);
         }
-
     }
 
 
@@ -161,22 +181,37 @@ export class OneBatchMark {
         this.elementCount = this.batchRenderList.length;
         this.owner.needUpdateElemenetIndex = true;
         this.needReSetElementIndexBuffer = true;
+        this.notifyChange();
         if (this.batchRenderList.length > 1 && !this.canBatch) {
             this.canBatch = true;
             this.owner.addOneBatchMark(this);
             this._needCreateRenderElement = true;
+            this.owner._needCreateRenderElementBatch.add(this);
             this.agent._checkCPUCullList.add(this.batchRenderList.elements[0].owner);
         }
     }
 
     removeElement(element: WebGPURenderElement3D) {
         //batch 自身的Bound
-        if (element.owner == this.preCameraCullNode) this.preCameraCullNode = null;
-        if (element.owner == this.preDirCullNode) this.preDirCullNode = null;
+        if (element.owner == this.cullAdditionalInfo.preCameraCullNode) {
+            this.cullAdditionalInfo.preCameraCullNode = null;
+            this.owner._cacheCameraPreCullList.remove(element.owner);
+        }
+        if (element.owner == this.cullAdditionalInfo.preDirCullNode) {
+            this.cullAdditionalInfo.preDirCullNode = null;
+            this.owner._cacheDirPreCullList.remove(element.owner);
+        }
         this.batchRenderList.remove(element);
         this.elementCount = this.batchRenderList.length;
         this.owner.needUpdateElemenetIndex = true;
         this.needReSetElementIndexBuffer = true;
+        this.notifyChange();
+        if (element.owner == this._cacheUseNode) {
+            this._cacheUseNode = this.batchRenderList.elements[0].owner;
+            this.renderNode.shaderData = this._cacheUseNode.shaderData;
+            this.renderElement.renderShaderData = this._cacheUseNode.shaderData;
+        }
+
         if (this.batchRenderList.length == 1 && this.canBatch) {
             this.canBatch = false;
             this.owner.removeOneBatchMark(this);
@@ -195,5 +230,6 @@ export class OneBatchMark {
         this.renderNode.destroy();
         this._elementInfoArray = null;
         this._instanceStateInfo = null;
+        this._cacheUseNode = null;
     }
 }

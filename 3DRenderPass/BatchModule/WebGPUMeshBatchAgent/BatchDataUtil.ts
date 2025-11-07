@@ -16,6 +16,7 @@ import { WebGPURenderGeometry } from "../../../RenderDevice/WebGPURenderGeometry
 import { WebGPUVertexBuffer } from "../../../RenderDevice/WebGPUVertexBuffer";
 import { WebGPUBaseRenderNode } from "../../WebGPUBaseRenderNode";
 import { WebGPURenderElement3D } from "../../WebGPURenderElement3D";
+import { WebGPUMeshBatchCPUCullNodeList, WebGPUMeshBatchCPUCullResult } from "../WebGPUMeshRenderBatchAgent";
 import { OneBatchMark } from "./OneBatchMark";
 export interface WebGPUInstanceStateInfo {
     state: WebGPUBufferState;
@@ -89,6 +90,7 @@ export class SingleLeakList<T> {
         let index = this.elements.indexOf(element);
         if (index != -1 && this.leakIndexList.indexOf(index) == -1) {
             this.leakIndexList.push(index);
+            this.elements[index] = null as any;
         }
 
     }
@@ -248,7 +250,7 @@ export class WebGPUBatch_CullDataSet {
         dataUint32[index + 31] = 0;//cullMask
     }
 
-    static _commonCullByCameraCullInfo(cameraCullInfo: CameraCullInfo, count: number, context: IRenderContext3D, list: SingletonList<WebGPUBaseRenderNode>, opaqueList: RenderListQueue, transparent: RenderListQueue) {
+    static _commonCullByCameraCullInfo(cameraCullInfo: CameraCullInfo, count: number, context: IRenderContext3D, list: SingletonList<WebGPUBaseRenderNode>, opaqueList: SingletonList<WebGPURenderElement3D>, transparent: SingletonList<WebGPURenderElement3D>, cullOutResoult: WebGPUMeshBatchCPUCullResult) {
         const boundFrustum = cameraCullInfo.boundFrustum;
         const cullMask = cameraCullInfo.cullingMask;
         const staticMask = cameraCullInfo.staticMask;
@@ -264,6 +266,9 @@ export class WebGPUBatch_CullDataSet {
             if (render._needRender(boundFrustum)) {
                 render.distanceForSort = Vector3.distanceSquared(render.bounds._imp.getCenter(), cameraCullInfo.position);
                 render._renderUpdatePre(context);
+                if (render.renderNodeType == BaseRenderType.SkinnedMeshRender) {
+                    cullOutResoult.forwardNeedUpdateNode.add(render);
+                }
                 let element: WebGPURenderElement3D;
                 const elements = render.renderelements as WebGPURenderElement3D[];
                 let recoards = (render.customData as renderNodeCustomData).batchRecoards;
@@ -272,11 +277,11 @@ export class WebGPUBatch_CullDataSet {
                     let recoard = recoards[j];
                     if (recoard.canBatch && recoard.batchMark.canBatch) {
                         recoard.batchMark.cullUpdateMark = updateMask;
-                        continue;
+                        // continue;
                     }
                     if (element.materialRenderQueue > 2500)
-                        transparent.addRenderElement(element);
-                    else opaqueList.addRenderElement(element);
+                        transparent.add(element);
+                    else opaqueList.add(element);
                 }
             }
             // }
@@ -290,16 +295,33 @@ export class WebGPUBatch_CullDataSet {
      * @param transparent
      * @param context
      */
-    static cullByCameraCullInfo2(cameraCullInfo: CameraCullInfo, lists: Array<SingletonList<WebGPUBaseRenderNode>>, opaqueList: RenderListQueue, transparent: RenderListQueue, context: IRenderContext3D) {
-        let arrayLength: number = lists.length;
-        for (let i = 0; i < arrayLength; i++) {
-            let list: SingletonList<WebGPUBaseRenderNode> = lists[i];
-            let count = list.length;
-            WebGPUBatch_CullDataSet._commonCullByCameraCullInfo(cameraCullInfo, count, context, list, opaqueList, transparent);
+    static cullByCameraCullInfo2(cameraCullInfo: CameraCullInfo, cullNodeManager: WebGPUMeshBatchCPUCullNodeList, cullOutResoult: WebGPUMeshBatchCPUCullResult, transparent: RenderListQueue, context: IRenderContext3D) {
+        let list: SingletonList<WebGPUBaseRenderNode>;
+        let opaqueRes: FastSinglelist<WebGPURenderElement3D>;
+        let transRes: FastSinglelist<WebGPURenderElement3D>;
+        //dynamic
+        list = cullNodeManager._dynamicCullList;
+        opaqueRes = cullOutResoult._dynamicCullResult;
+        transRes = transparent.elements as FastSinglelist<WebGPURenderElement3D>;
+        cullOutResoult.forwardNeedUpdateNode.clear();
+        WebGPUBatch_CullDataSet._commonCullByCameraCullInfo(cameraCullInfo, list.length, context, list, opaqueRes, transRes, cullOutResoult);
+        //static
+        if (cullOutResoult.needCullStatic) {
+            list = cullNodeManager._staticCullList;
+            opaqueRes = cullOutResoult._staticOpaqueCullResult;
+            opaqueRes.clear();
+            transRes = cullOutResoult._staticTransCullResult;
+            transRes.clear();
+            WebGPUBatch_CullDataSet._commonCullByCameraCullInfo(cameraCullInfo, list.length, context, list, opaqueRes, transRes, cullOutResoult);
         }
+        //oneBathPre
+        list = cullNodeManager._oneBatchCullList;
+        opaqueRes = cullOutResoult._tempList;
+        transRes = cullOutResoult._tempList;
+        WebGPUBatch_CullDataSet._commonCullByCameraCullInfo(cameraCullInfo, list.length, context, list, opaqueRes, transRes, cullOutResoult);
     }
 
-    static _commonCullByDirectLightShadow(shadowCullInfo: ShadowCullInfo, context: IRenderContext3D, list: SingletonList<WebGPUBaseRenderNode>, count: number, opaqueList: RenderListQueue): void {
+    static _commonCullByDirectLightShadow(shadowCullInfo: ShadowCullInfo, list: SingletonList<WebGPUBaseRenderNode>, count: number, opaqueList: SingletonList<WebGPURenderElement3D>, context: IRenderContext3D, cullOutResoult: WebGPUMeshBatchCPUCullResult): void {
         let updateMask = context.cameraUpdateMask;
         let elements: Array<WebGPUBaseRenderNode> = list.elements;
         for (let i = 0; i < count; i++) {
@@ -310,6 +332,9 @@ export class WebGPUBatch_CullDataSet {
                 if (FrustumCulling.cullingRenderBounds(render.bounds, shadowCullInfo)) {
                     render.distanceForSort = Vector3.distanceSquared(render.bounds._imp.getCenter(), shadowCullInfo.position); //TODO:合并计算浪费,或者合并后取平均值
                     render._renderUpdatePre(context);
+                    if (render.renderNodeType == BaseRenderType.SkinnedMeshRender) {
+                        cullOutResoult.forwardNeedUpdateNode.add(render);
+                    }
                     let element: WebGPURenderElement3D;
                     const elements = render.renderelements as WebGPURenderElement3D[];
                     let recoards = (render.customData as renderNodeCustomData).batchRecoards;
@@ -321,7 +346,7 @@ export class WebGPUBatch_CullDataSet {
                             continue;
                         }
                         if (element.materialRenderQueue < 2500)
-                            opaqueList.addRenderElement(element);
+                            opaqueList.add(element);
                     }
                 }
             }
@@ -335,14 +360,27 @@ export class WebGPUBatch_CullDataSet {
       * @param opaqueList
       * @param context
       */
-    static cullDirectLightShadow2(shadowCullInfo: ShadowCullInfo, lists: Array<SingletonList<WebGPUBaseRenderNode>>,
-        opaqueList: RenderListQueue, context: IRenderContext3D) {
-        let arrayLength: number = lists.length;
-        for (let i = 0; i < arrayLength; i++) {
-            let list: SingletonList<WebGPUBaseRenderNode> = lists[i];
-            let count: number = list.length;
-            WebGPUBatch_CullDataSet._commonCullByDirectLightShadow(shadowCullInfo, context, list, count, opaqueList);
+    static cullDirectLightShadow2(shadowCullInfo: ShadowCullInfo, cullNodeManager: WebGPUMeshBatchCPUCullNodeList, cullOutResoult: WebGPUMeshBatchCPUCullResult,
+        context: IRenderContext3D) {
+        let list: SingletonList<WebGPUBaseRenderNode>;
+        let opaqueRes: FastSinglelist<WebGPURenderElement3D>;
+        cullOutResoult.forwardNeedUpdateNode.clear();
+        //dynamic
+        list = cullNodeManager._dynamicCullList;
+        opaqueRes = cullOutResoult._dynamicCullResult;
+        WebGPUBatch_CullDataSet._commonCullByDirectLightShadow(shadowCullInfo, list, list.length, opaqueRes, context, cullOutResoult);
+        //static
+        if (cullOutResoult.needCullStatic) {
+            list = cullNodeManager._staticCullList;
+            opaqueRes = cullOutResoult._staticOpaqueCullResult;
+            opaqueRes.clear();
+            WebGPUBatch_CullDataSet._commonCullByDirectLightShadow(shadowCullInfo, list, list.length, opaqueRes, context, cullOutResoult);
         }
+        //oneBathPre
+        list = cullNodeManager._oneBatchCullList;
+        opaqueRes = cullOutResoult._tempList;
+        WebGPUBatch_CullDataSet._commonCullByDirectLightShadow(shadowCullInfo, list, list.length, opaqueRes, context, cullOutResoult);
+
     }
 
     static quickOneMarkBatchCull(batch: OneBatchMark, cullMode: BatchCullMode, cullData: any, cullMask: number, cullInfoIndex: number): boolean {
@@ -374,10 +412,10 @@ export class WebGPUBatch_CullDataSet {
                         }
                         //放到第一位,下次一次命中的概率很高
 
-                        if (!batch.preCameraCullNode) {
-                            batch.owner._cacheCameraPreCullList.remove(batch.preCameraCullNode);
+                        if (batch.cullAdditionalInfo.preCameraCullNode) {
+                            batch.owner._cacheCameraPreCullList.remove(batch.cullAdditionalInfo.preCameraCullNode);
                         }
-                        batch.preCameraCullNode = cullElement[i].owner;
+                        batch.cullAdditionalInfo.preCameraCullNode = cullElement[i].owner;
                         batch.owner._cacheCameraPreCullList.add(cullElement[i].owner)
 
                         return true;
@@ -407,10 +445,10 @@ export class WebGPUBatch_CullDataSet {
                         }
                         //放到第二位 下次命中的概率很高
 
-                        if (!batch.preDirCullNode) {
-                            batch.owner._cacheDirPreCullList.remove(batch.preDirCullNode);
+                        if (batch.cullAdditionalInfo.preDirCullNode) {
+                            batch.owner._cacheDirPreCullList.remove(batch.cullAdditionalInfo.preDirCullNode);
                         }
-                        batch.preDirCullNode = cullElement[i].owner;
+                        batch.cullAdditionalInfo.preDirCullNode = cullElement[i].owner;
                         batch.owner._cacheDirPreCullList.add(cullElement[i].owner)
 
                         return true;
@@ -596,6 +634,27 @@ export class MergeMeshUtil {
         newGeoemtty.indexFormat = IndexFormat.UInt32;
         return mergeInfo;
     }
+
+    static getMergeInfoNoIns(mergeGeometry: WebGPURenderGeometry, outIndexOffsetCount: Vector2) {
+        let stateInfo = mergeGeometry.getStateCacheID();
+        let mergeVertex = mergeGeometry._bufferState._vertexBuffers[0];
+        let mergeIndex = mergeGeometry._bufferState._bindedIndexBuffer;
+        let mergeInfo: BatchMergeVertexInfo;
+        let indexByteScale = 1;
+        if (mergeGeometry.indexFormat == IndexFormat.UInt16) {
+            indexByteScale = 2;
+        }
+        mergeInfo = MergeMeshUtil.vertexStateMap.get(stateInfo);
+        if (!mergeInfo) {
+            mergeInfo = new BatchMergeVertexInfo(mergeVertex.getNativeBuffer()._size, mergeIndex.getNativeBuffer()._size * indexByteScale, mergeVertex);
+            MergeMeshUtil.vertexStateMap.set(stateInfo, mergeInfo);
+        } else {
+            mergeInfo = MergeMeshUtil.vertexStateMap.get(stateInfo);
+        }
+        mergeInfo.addMesh(mergeVertex, mergeIndex, outIndexOffsetCount);
+        return mergeInfo;
+    }
+
 }
 
 export class BatchAgentSortUtil {
@@ -623,6 +682,38 @@ export class BatchAgentSortUtil {
 
         [arr[i + 1], arr[high]] = [arr[high], arr[i + 1]];
         return i + 1;
+    }
+
+
+    /**
+    * 原地快速排序 - 更节省内存，时间复杂度O(n log n)
+    */
+    static quickSortInPlace2(arr: WebGPURenderElement3D[], low: number = 0, high: number = arr.length - 1): void {
+        if (low < high) {
+            const pivotIndex = this.partition(arr, low, high);
+            this.quickSortInPlace(arr, low, pivotIndex - 1);
+            this.quickSortInPlace(arr, pivotIndex + 1, high);
+        }
+    }
+
+    private static partition2(arr: WebGPURenderElement3D[], low: number, high: number): number {
+
+        const pivot = BatchAgentSortUtil.getPivot2(arr[high]);
+        let i = low - 1;
+
+        for (let j = low; j < high; j++) {
+            if (BatchAgentSortUtil.getPivot2(arr[j]) <= pivot) {
+                i++;
+                [arr[i], arr[j]] = [arr[j], arr[i]]; // 交换元素
+            }
+        }
+
+        [arr[i + 1], arr[high]] = [arr[high], arr[i + 1]];
+        return i + 1;
+    }
+
+    private static getPivot2(arr: WebGPURenderElement3D) {
+        return arr.materialRenderQueue + arr.geometry._bufferState.stateCacheID + arr.materialId;
     }
 }
 

@@ -27,7 +27,8 @@ export class WebGPUInternalTex implements InternalTexture {
         }
 
         this._resource = value;
-        this._gpuView = null;
+        this.samplerView = null;
+        this.attachmentView = null;
 
         this.getTextureView();
     }
@@ -313,11 +314,37 @@ export class WebGPUInternalTex implements InternalTexture {
         this._statistics_M_TextureA = StatElement.M_RenderTexture;
     }
 
-    _gpuView: GPUTextureView;
-    getTextureView() {
-        if (this._gpuView) {
-            return this._gpuView;
+    private samplerView: GPUTextureView;
+    private attachmentView: GPUTextureView;
+
+    private getSamplerView(descriptor: GPUTextureViewDescriptor) {
+        if (this.format == RenderTargetFormat.DEPTHSTENCIL_24_8) {
+            descriptor.aspect = 'depth-only';
         }
+        this.samplerView = this.resource.createView(descriptor);
+        return this.samplerView;
+    }
+
+    private getAttachmentView(descriptor: GPUTextureViewDescriptor) {
+        descriptor.aspect = 'all';
+
+        this.attachmentView = this.resource.createView(descriptor);
+        return this.attachmentView;
+    }
+
+    getTextureView(attachment: boolean = false) {
+
+        if (attachment) {
+            if (this.attachmentView) {
+                return this.attachmentView;
+            }
+        }
+        else {
+            if (this.samplerView) {
+                return this.samplerView;
+            }
+        }
+
         let dimension: GPUTextureViewDimension;
         switch (this.dimension) {
             case TextureDimension.Tex2D:
@@ -346,8 +373,15 @@ export class WebGPUInternalTex implements InternalTexture {
             baseMipLevel: this.baseMipmapLevel,
             mipLevelCount: this.maxMipmapLevel - this.baseMipmapLevel + 1,
         }
-        this._gpuView = this.resource.createView(descriptor);
-        return this._gpuView;
+
+        if (attachment) {
+            let view = this.getAttachmentView(descriptor);
+            return view;
+        }
+        else {
+            let view = this.getSamplerView(descriptor);
+            return view;
+        }
     }
 
     /**
@@ -361,7 +395,7 @@ export class WebGPUInternalTex implements InternalTexture {
             mipLevelCount: 1,
             baseArrayLayer: layer,
             arrayLayerCount: 1,
-        } as any;
+        };
         return this.resource.createView(descriptor);
     }
 

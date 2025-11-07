@@ -18,10 +18,11 @@ import { WebGPUVertexBuffer } from "../../../RenderDevice/WebGPUVertexBuffer";
 import { WebGPUBaseRenderNode } from "../../WebGPUBaseRenderNode";
 import { WebGPURenderContext3D } from "../../WebGPURenderContext3D";
 import { WebGPURenderElement3D } from "../../WebGPURenderElement3D";
+import { WebGPUMeshRenderBatchAgent } from "../WebGPUMeshRenderBatchAgent";
 import { BatchAgentSortUtil, renderNodeCustomData, SingleLeakList, WebGPUBatch_CullDataSet, WebGPUBatchQueue } from "./BatchDataUtil";
 import { OneBatchMark } from "./OneBatchMark";
 import { WebGPUMeshBathShaderInit } from "./WebGPUMeshBathShaderInit";
-const LargeData: number = 100000000;
+const LargeData: number = Number.MAX_SAFE_INTEGER;
 
 //用来一个合批数据
 export class BatchCullPass {
@@ -145,7 +146,7 @@ export class BatchCullPass {
         //_maxBatchCount
         this.deviceBuffer_IndirectDrawBuffer = LayaGL.renderDeviceFactory.createDeviceBuffer(EDeviceBufferUsage.INDIRECT | EDeviceBufferUsage.STORAGE | EDeviceBufferUsage.COPY_DST) as WebGPUDeviceBuffer;
         this.deviceBuffer_IndirectDrawBuffer.setDataLength(this._maxBatchCount * 5 * 4);
-        this.buffer_IndirectDrawBuffer = new Uint32Array(this._maxBatchCount * 5 * 4);//Instance的ID存储在这里
+        this.buffer_IndirectDrawBuffer = new Uint32Array(this._maxBatchCount * 5);//Instance的ID存储在这里
 
         this.deviceBuffer_batchPosBuffer = LayaGL.renderDeviceFactory.createDeviceBuffer(EDeviceBufferUsage.STORAGE | EDeviceBufferUsage.COPY_DST) as WebGPUDeviceBuffer;
         this.deviceBuffer_batchPosBuffer.setDataLength(this._maxBatchCount * 4);
@@ -216,7 +217,7 @@ export class BatchCullPass {
         this.deviceBuffer_IndirectDrawBuffer = LayaGL.renderDeviceFactory.createDeviceBuffer(EDeviceBufferUsage.INDIRECT | EDeviceBufferUsage.STORAGE | EDeviceBufferUsage.COPY_DST) as WebGPUDeviceBuffer;
         this.deviceBuffer_IndirectDrawBuffer.setDataLength(this._maxBatchCount * 5 * 4);
         let oldBuffer = this.buffer_IndirectDrawBuffer;
-        this.buffer_IndirectDrawBuffer = new Uint32Array(this._maxBatchCount * 5 * 4);//Instance的ID存储在这里
+        this.buffer_IndirectDrawBuffer = new Uint32Array(this._maxBatchCount * 5);//Instance的ID存储在这里
         this.buffer_IndirectDrawBuffer.set(oldBuffer, 0);
         this.bufferUpdate_IndirectDrawBuffer.x = 0;
         this.bufferUpdate_IndirectDrawBuffer.y = this._maxBatchCount - 1;
@@ -363,6 +364,11 @@ export class BatchCullPass {
             this.buffer_InstanceData.set(node.transform.worldMatrix.elements, instanceIndex);
             //TODO lightmap set
             node._worldParams.writeTo(this.buffer_InstanceData, instanceIndex + this._worldParamsOffset);
+
+            let record = (node.customData as renderNodeCustomData).batchRecoards;
+            for (var j = 0; j < record.length; j++) {
+                record[j].batchMark && (record[j].batchMark.notifyChange());
+            }
         }
         this.bufferUpdate_CullNodes.x = Math.min(this.bufferUpdate_CullNodes.x, min);
         this.bufferUpdate_CullNodes.y = Math.max(this.bufferUpdate_CullNodes.y, max);
@@ -393,18 +399,33 @@ export class BatchCullPass {
             this.bufferUpdate_InstanceData.y = -LargeData;
         }
     }
+    _needCreateRenderElementBatch: SingletonList<OneBatchMark> = new SingletonList();
 
     private _renderUpdatePre() {
+        let createElementCount = this._needCreateRenderElementBatch.length;
+        if (this._maxBatchCount <= this.oneBatchMarks.elements.length) {
+            this._extendBatchCountBuffer(this.oneBatchMarks.elements.length);
+        }
+
+        //更新IndirectDrawBuffer的update标记位
+        for (var i = 0; i < createElementCount; i++) {
+            let onebatch = this._needCreateRenderElementBatch.elements[i]
+            if (onebatch.batchRenderList.length > 0 && onebatch._needCreateRenderElement) {
+                onebatch._createRenderElement();
+            }
+        }
+        this._needCreateRenderElementBatch.clear();
+
         //更新IndirectDrawBuffer
         if (this.bufferUpdate_IndirectDrawBuffer.x <= this.bufferUpdate_IndirectDrawBuffer.y) {
             this.deviceBuffer_IndirectDrawBuffer.setData(
                 this.buffer_IndirectDrawBuffer,
-                this.bufferUpdate_IndirectDrawBuffer.x * 4,
-                this.bufferUpdate_IndirectDrawBuffer.x * 4,
-                (this.bufferUpdate_IndirectDrawBuffer.y + 1 - this.bufferUpdate_IndirectDrawBuffer.x) * 4
+                this.bufferUpdate_IndirectDrawBuffer.x * 5 * 4,
+                this.bufferUpdate_IndirectDrawBuffer.x * 5 * 4,
+                (this.bufferUpdate_IndirectDrawBuffer.y + 1 - this.bufferUpdate_IndirectDrawBuffer.x) * 5 * 4
             );
-            this.bufferUpdate_InstanceData.x = LargeData;
-            this.bufferUpdate_InstanceData.y = -LargeData;
+            this.bufferUpdate_IndirectDrawBuffer.x = LargeData;
+            this.bufferUpdate_IndirectDrawBuffer.y = -LargeData;
         }
 
         if (!this.needUpdateElemenetIndex)
@@ -413,25 +434,23 @@ export class BatchCullPass {
         this.needUpdateElemenetIndex = false;
         let elements = this.oneBatchMarks.elements;
         let elementCount = 0;
-        if (elements.length > this._maxBatchCount) {
-            this._extendBatchCountBuffer(elements.length);
-        }
+
         for (var i = 0; i < elements.length; i++) {
             let oneBatch = elements[i];
-            if (oneBatch.canBatch) {
+            if (oneBatch && oneBatch.canBatch) {
                 this.batchPosBuffer[i] = elementCount;
                 if (elementCount + oneBatch.elementCount > this._maxRenderElementCount) {
                     this._extendRenderELementCountBuffer(elementCount + oneBatch.elementCount);
                 }
                 oneBatch._updateElementBuffer(elementCount);
                 elementCount += oneBatch.elementCount;
+            } else {
+                this.batchPosBuffer[i] = 0;
             }
         }
         this._cullElementCount = elementCount;
         this.deviceBuffer_batchPosBuffer.setData(this.batchPosBuffer, 0, 0, elements.length * 4);
         this.deviceBuffer_renderElementsInfo.setData(this.buffer_renderElementsInfo, 0, 0, this._cullElementCount * 2 * 4);
-
-
     }
 
     setCullingCamera(cameraCullInfo: CameraCullInfo[], directLightCullInfo: ShadowCullInfo[], spotCullInfo: CameraCullInfo[]) {
@@ -460,25 +479,75 @@ export class BatchCullPass {
         this._dispartchParams.set(Math.ceil(this.renderNodes.elements.length / BatchCullPass.CULLING_WORKGROUP_SIZE), 1, 1);
 
         this._cullShaderData.setInt(Shader3D.propertyNameToID("u_computeMaxID"), this.renderNodes.elements.length);
-        this._computeCommandBuffer.addDispatchCommand(this._computeShader, "computeMain", this._shaderDefine, this._cullShaderList, this._dispartchParams);
-        this._computeCommandBuffer.executeCMDs();
-        this._computeCommandBuffer.clearCMDs();
+
+        if (this._dispartchParams.x > 0) {
+            this._computeCommandBuffer.addDispatchCommand(this._computeShader, "computeMain", this._shaderDefine, this._cullShaderList, this._dispartchParams);
+            this._computeCommandBuffer.executeCMDs();
+            this._computeCommandBuffer.clearCMDs();
+        }
     }
 
-    private _getResultParamsArray: Uint32Array = new Uint32Array(8);
-    appendRenderELement(cullMode: BatchCullMode, cullInfoIndex: number, batchQueue: WebGPUBatchQueue, cullData: any, context: WebGPURenderContext3D) {
+    applyGetResoultCull(cullMode: BatchCullMode, cullInfoIndex: number, agent: WebGPUMeshRenderBatchAgent) {
         if (this._cullElementCount == 0)
             return;
         let bitOffset;
         let isShadow: boolean;
+        let cullChange: boolean;
+        let oldRes: boolean;
         switch (cullMode) {
             case BatchCullMode.Camera:
                 bitOffset = 0;
                 isShadow = false;
+                cullChange = agent._cameraChangeMask == Stat.loopCount;
+                break;
+
+            case BatchCullMode.DirectLight:
+                bitOffset = 1 + cullInfoIndex;
+                isShadow = true;
+                cullChange = agent._dirCullChangeMask == Stat.loopCount;
+                break;
+
+            case BatchCullMode.Spot:
+                bitOffset = 5;
+                isShadow = true;
+                break;
+        }
+        this._getResultParamsArray[0] = this.oneBatchMarks.elements.length;
+        this._getResultParamsArray[1] = this._cullElementCount;
+        this._getResultParamsArray[2] = bitOffset;
+        // v4.se(this.oneBatchMarks.elements.length, this._cullElementCount, bitOffset,   this._getResultParamsArray);////x:max batchCount y:elementCount z:cullobitData  
+        this._getResoultShaderData.setBuffer(Shader3D.propertyNameToID("u_getResultParamsArray"), this._getResultParamsArray as any);
+        this._dispartchParams.set(Math.ceil(this.oneBatchMarks.elements.length / BatchCullPass.CULLING_WORKGROUP_SIZE), 1, 1);
+        if (this._dispartchParams.x > 0) {
+            this._getCullInfoCommandBuffer.addDispatchCommand(this._getCullResoultShader, "clearComputeMain", this._shaderDefine, this._getResoultShaderList, this._dispartchParams);
+        }
+        this._dispartchParams.set(Math.ceil(this._cullElementCount / BatchCullPass.CULLING_WORKGROUP_SIZE), 1, 1);
+        if (this._dispartchParams.x > 0) {
+            this._getCullInfoCommandBuffer.addDispatchCommand(this._getCullResoultShader, "getCullResoultComputeMain", this._shaderDefine, this._getResoultShaderList, this._dispartchParams);
+        }
+        this._getCullInfoCommandBuffer.executeCMDs();
+        this._getCullInfoCommandBuffer.clearCMDs();
+    }
+
+    private _getResultParamsArray: Uint32Array = new Uint32Array(8);
+    appendRenderELement(cullMode: BatchCullMode, cullInfoIndex: number, batchQueue: WebGPUBatchQueue, cullData: any, context: WebGPURenderContext3D, agnet: WebGPUMeshRenderBatchAgent) {
+        if (this._cullElementCount == 0)
+            return;
+        let bitOffset;
+        let isShadow: boolean;
+        let cullChange: boolean;
+        let oldRes: boolean;
+        switch (cullMode) {
+            case BatchCullMode.Camera:
+                bitOffset = 0;
+                isShadow = false;
+                cullChange = agnet._cameraChangeMask == Stat.loopCount;
+
                 break;
             case BatchCullMode.DirectLight:
                 bitOffset = 1 + cullInfoIndex;
                 isShadow = true;
+                cullChange = agnet._dirCullChangeMask == Stat.loopCount;
                 break;
             case BatchCullMode.Spot:
                 bitOffset = 5;
@@ -496,20 +565,35 @@ export class BatchCullPass {
         this._getCullInfoCommandBuffer.executeCMDs();
         this._getCullInfoCommandBuffer.clearCMDs();
         this._quickSortList.length = 0;
+
         for (var i = 0, n = this.oneBatchMarks.elements.length; i < n; i++) {
             let batchMark = this.oneBatchMarks.elements[i];
-            if (batchMark.indexOfCullPass != -1 && batchMark.canBatch) {
+            if (batchMark && batchMark.indexOfCullPass != -1 && batchMark.canBatch) {
                 if (batchMark.cullInsert(cullMode, cullData, isShadow)) {
                     if (context.cameraUpdateMask == batchMark.cullUpdateMark) {
                         //batchQueue.opaqueQueue.addRenderElement(batchMark.renderElement);
                         this._quickSortList.add(batchMark.renderElement);
+                        if (cullMode == BatchCullMode.Camera) {
+                            batchMark.cullAdditionalInfo.camCullRes = true;
+                        } else {
+                            batchMark.cullAdditionalInfo.dirCullRes = true;
+                        }
+                    } else if (!cullChange && batchMark.stateChangeMask != Stat.loopCount) {
+                        let oldRes = (cullMode == BatchCullMode.Camera) ? batchMark.cullAdditionalInfo.camCullRes : batchMark.cullAdditionalInfo.dirCullRes;
+                        if (oldRes)
+                            this._quickSortList.add(batchMark.renderElement);
                     } else {
+                        let res: boolean = false;
                         if (WebGPUBatch_CullDataSet.quickOneMarkBatchCull(batchMark, cullMode, cullData, context.cameraUpdateMask, cullInfoIndex)) {
                             this._quickSortList.add(batchMark.renderElement);
+                            res = true;
                         }
+                        if ((cullMode == BatchCullMode.Camera))
+                            batchMark.cullAdditionalInfo.camCullRes = res;
+                        else
+                            batchMark.cullAdditionalInfo.dirCullRes = res;
                     }
                 }
-
             }
         }
         BatchAgentSortUtil.quickSortInPlace(this._quickSortList.elements, 0, this._quickSortList.length - 1);

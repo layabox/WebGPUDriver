@@ -1,22 +1,107 @@
 import { BaseRender, propertyChangeFlag } from "../../../../d3/core/render/BaseRender";
+import { StaticFlag } from "../../../../d3/core/Sprite3D";
+import { BoundSphere } from "../../../../d3/math/BoundSphere";
 import { CameraCullInfo, ShadowCullInfo } from "../../../../d3/shadowMap/ShadowSliceData";
+import { Vector3 } from "../../../../maths/Vector3";
 import { FastSinglelist, SingletonList } from "../../../../utils/SingletonList";
+import { Stat } from "../../../../utils/Stat";
+import { RenderListQueue } from "../../../DriverCommon/RenderListQueue";
 import { BatchCullMode, IBatchModuleAgent, IModuleAgentResource } from "../../../DriverDesign/3DRenderPass/IBatchModuleAgent";
+import { WebBaseRenderNode } from "../../../RenderModuleData/WebModuleData/3D/WebBaseRenderNode";
 import { WebGPUBaseRenderNode } from "../WebGPUBaseRenderNode";
 import { WebGPURenderContext3D } from "../WebGPURenderContext3D";
 import { WebGPURenderElement3D } from "../WebGPURenderElement3D";
 import { BatchCullPass } from "./WebGPUMeshBatchAgent/BatchCullPass";
-import { batchRecoard, renderNodeCustomData, WebGPUBatch_CullDataSet, WebGPUBatchQueue } from "./WebGPUMeshBatchAgent/BatchDataUtil";
+import { BatchAgentSortUtil, batchRecoard, renderNodeCustomData, WebGPUBatch_CullDataSet, WebGPUBatchQueue } from "./WebGPUMeshBatchAgent/BatchDataUtil";
 import { OneBatchMark } from "./WebGPUMeshBatchAgent/OneBatchMark";
 
-const _totalCullArray: Array<SingletonList<WebGPUBaseRenderNode>> = [null, null];
+
+export class WebGPUMeshBatchCPUCullNodeList {
+    _dynamicCullList: SingletonList<WebGPUBaseRenderNode>;
+
+    _staticCullList: SingletonList<WebGPUBaseRenderNode>;
+    _staticChangeMask: number;
+
+    _oneBatchCullList: SingletonList<WebGPUBaseRenderNode>;//临时传入 好cpu裁剪
+    _tempCullList: SingletonList<WebGPUBaseRenderNode>;
+    constructor() {
+        this._dynamicCullList = new SingletonList();
+        this._staticCullList = new SingletonList();
+        this._tempCullList = new SingletonList();
+    }
+
+    add(node: WebGPUBaseRenderNode) {
+        if (node.staticMask != StaticFlag.StaticBatch) {
+            this._dynamicCullList.add(node);
+        } else {
+            this._staticCullList.add(node);
+            this._staticChangeMask = Stat.loopCount;
+        }
+    }
+
+    remove(node: WebGPUBaseRenderNode) {
+        if (node.staticMask != StaticFlag.StaticBatch) {
+            this._dynamicCullList.remove(node);
+        } else {
+            this._staticCullList.remove(node);
+            this._staticChangeMask = Stat.loopCount;
+        }
+    }
+
+    clear() {
+        this._dynamicCullList.clear();
+        this._staticCullList.clear();
+        this._oneBatchCullList = null;
+    }
+}
+
+export class WebGPUMeshBatchCPUCullResult {
+
+    _dynamicCullResult: FastSinglelist<WebGPURenderElement3D> = new FastSinglelist<WebGPURenderElement3D>();
+    _staticOpaqueCullResult: FastSinglelist<WebGPURenderElement3D> = new FastSinglelist<WebGPURenderElement3D>();
+    _staticTransCullResult: FastSinglelist<WebGPURenderElement3D> = new FastSinglelist<WebGPURenderElement3D>();
+    _tempList: FastSinglelist<WebGPURenderElement3D> = new FastSinglelist<WebGPURenderElement3D>();
+    forwardNeedUpdateNode: FastSinglelist<WebGPUBaseRenderNode> = new FastSinglelist<WebGPUBaseRenderNode>();
+    needCullStatic: boolean = true;
+
+    mergeResoult(queue: RenderListQueue, trans: RenderListQueue) {
+        if (this.needCullStatic) {
+            BatchAgentSortUtil.quickSortInPlace2(this._staticOpaqueCullResult.elements, 0, this._staticOpaqueCullResult.length - 1);
+        }
+        BatchAgentSortUtil.quickSortInPlace2(this._dynamicCullResult.elements, 0, this._dynamicCullResult.length - 1);
+        queue.clear();
+        let elements = this._staticOpaqueCullResult.elements;
+        for (var i = 0, n = this._staticOpaqueCullResult.length; i < n; i++) {
+            queue.addRenderElement(elements[i]);
+        }
+        elements = this._dynamicCullResult.elements;
+        for (var i = 0, n = this._dynamicCullResult.length; i < n; i++) {
+            queue.addRenderElement(elements[i]);
+        }
+
+        if (trans) {
+            // trans.clear();
+            elements = this._staticTransCullResult.elements;
+            for (var i = 0, n = this._staticTransCullResult.length; i < n; i++) {
+                trans.addRenderElement(elements[i]);
+            }
+        }
+    }
+
+    clear() {
+        this._dynamicCullResult.clear();
+        this._staticOpaqueCullResult.clear();
+        this._staticTransCullResult.clear();
+        this.needCullStatic = true;
+    }
+}
 
 export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
     static mergeBigBuffer: boolean = false;
     //RenderList
     protected _list: SingletonList<BaseRender>;
     protected _baseRenderList: SingletonList<WebGPUBaseRenderNode>;
-    protected _batchOpaqueMarks: any[];
+    protected _batchOpaqueMarks: Map<number, any>;
 
     //cullInfo
     //裁剪信息以及合批信息
@@ -31,8 +116,9 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
     private _spotCullInfo: CameraCullInfo[];
     _spotBatchQueue: FastSinglelist<WebGPUBatchQueue>;
 
-    _cpuCullList: SingletonList<WebGPUBaseRenderNode>;
-
+    _cpuCullList: WebGPUMeshBatchCPUCullNodeList;
+    private _cpuCameraCullResult: WebGPUMeshBatchCPUCullResult = new WebGPUMeshBatchCPUCullResult();//用来记录和缓存渲染结果
+    private _cpuDirCullResoult: WebGPUMeshBatchCPUCullResult = new WebGPUMeshBatchCPUCullResult();
     _gpuCUllPass: BatchCullPass;
 
     //改变了renderelement的BatchMark
@@ -46,13 +132,13 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
         this._cameraCullInfo = [];
         this._dirShadowCullInfo = [];
         this._spotCullInfo = [];
-        this._batchOpaqueMarks = [];
+        this._batchOpaqueMarks = new Map();
         this._list = new SingletonList();
         this._baseRenderList = new SingletonList();
         this._mainBatchQueue = new FastSinglelist();
         this._shadowBatchQueue = new FastSinglelist();
         this._spotBatchQueue = new FastSinglelist();
-        this._cpuCullList = new SingletonList();
+        this._cpuCullList = new WebGPUMeshBatchCPUCullNodeList();
         this._gpuCUllPass = new BatchCullPass();
     }
 
@@ -72,7 +158,10 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
         const lightmapFlag = renderNode.lightmapIndex + 1;
         const lightProbeFlag = (renderNode.volumetricGI ? renderNode.volumetricGI._id : -1) + 1;
         const giId = (reflectFlag << 10) + (lightmapFlag << 20) + lightProbeFlag;
-        const data = this._batchOpaqueMarks[renderId] || (this._batchOpaqueMarks[renderId] = {});
+        if (!this._batchOpaqueMarks.has(renderId)) {
+            this._batchOpaqueMarks.set(renderId, {});
+        }
+        const data = this._batchOpaqueMarks.get(renderId);
         let batchmark = data[giId] || (data[giId] = new OneBatchMark(this._gpuCUllPass, this));
         return batchmark;
     }
@@ -249,6 +338,9 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
         this._baseRenderList.remove(baseNode);
         //从数据中删除
         this._removeBatchMark(baseNode);
+        this._changeElementBatchMark.remove(baseNode);
+        this._changeInstanceData.remove(baseNode);
+        this._canKipCull = Stat.loopCount;
         return true;
     }
 
@@ -261,6 +353,7 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
             case propertyChangeFlag.lightmap:
             case propertyChangeFlag.reflection:
                 this._changeElementBatchMark.add(baseRenerNode);
+                this._canKipCull = Stat.loopCount;
                 break;
             case propertyChangeFlag.transform:
             case propertyChangeFlag.lightmapData:
@@ -270,6 +363,42 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
                     this._changeInstanceData.add(baseRenerNode);
                 }
                 break;
+        }
+    }
+
+    private _cacheInfo: CameraCullInfo;
+    _cameraChangeMask: number;
+    private _isCameraChange(cameraCullInfo: CameraCullInfo) {
+        if (!this._cacheInfo) {
+            this._cacheInfo = new CameraCullInfo();
+            this._cacheInfo.position = new Vector3();
+        } else if (!this._cacheInfo.position.equal(cameraCullInfo.position) || !this._cacheInfo.boundFrustum.equalsBoundFrustum(cameraCullInfo.boundFrustum)) {
+            //if change
+            this._cameraChangeMask = Stat.loopCount;
+            cameraCullInfo.boundFrustum.cloneTo(this._cacheInfo.boundFrustum);
+            this._cacheInfo.cullingMask = cameraCullInfo.cullingMask;
+            cameraCullInfo.position.cloneTo(this._cacheInfo.position);
+            this._cacheInfo.staticMask = cameraCullInfo.staticMask;
+            this._cacheInfo.useOcclusionCulling = cameraCullInfo.useOcclusionCulling;
+        }
+    }
+
+    private _cacheDirCullInfo: ShadowCullInfo;
+    _dirCullChangeMask: number;
+    private _isDirCullChange(shadowCullInfo: ShadowCullInfo) {
+        if (!this._cacheDirCullInfo) {
+            this._cacheDirCullInfo = new ShadowCullInfo();
+            this._cacheDirCullInfo.position = new Vector3();
+            this._cacheDirCullInfo.direction = new Vector3();
+            this._cacheDirCullInfo.cullSphere = new BoundSphere();
+        } else if (!this._cacheDirCullInfo.position.equal(shadowCullInfo.position) || !this._cacheDirCullInfo.direction.equal(shadowCullInfo.direction)) {
+            //if change
+            this._dirCullChangeMask = Stat.loopCount;
+            this._cacheDirCullInfo.cullPlaneCount = shadowCullInfo.cullPlaneCount;
+            this._cacheDirCullInfo.cullPlanes = shadowCullInfo.cullPlanes;
+            shadowCullInfo.cullSphere.cloneTo(this._cacheDirCullInfo.cullSphere);
+            shadowCullInfo.position.cloneTo(this._cacheDirCullInfo.position);
+            shadowCullInfo.direction.cloneTo(this._cacheDirCullInfo.direction);
         }
     }
 
@@ -283,6 +412,7 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
             this._mainBatchQueue.length = cameraCullInfo.length;
         }
         this._cameraCullInfo = cameraCullInfo;
+        this._isCameraChange(cameraCullInfo[0]);
     }
 
     setDirLightCullInfo(directLightCullInfo: ShadowCullInfo[]): void {
@@ -295,6 +425,7 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
             this._shadowBatchQueue.length = directLightCullInfo.length;
         }
         this._dirShadowCullInfo = directLightCullInfo;
+        this._isDirCullChange(directLightCullInfo[0]);
     }
 
     setSpotCullingDir(spotCullInfo: CameraCullInfo[]): void {
@@ -308,9 +439,13 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
         }
         this._spotCullInfo = spotCullInfo;
     }
-
+    private _kipCullCount: number = 3;
+    private _canKipCull: number = -1;
 
     appendRenderElement(cullMode: BatchCullMode, cullInfoIndex: number, context: WebGPURenderContext3D): IModuleAgentResource {
+        if (Stat.loopCount % 3 != 0 && this._canKipCull != Stat.loopCount) {
+            return this.appendRenderElementUseForward(cullMode, cullInfoIndex, context);
+        }
         if (this._list.length > 0 || this._checkCPUCullList.length > 0) {
             this._cullpassRun(context);
         }
@@ -324,32 +459,118 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
                 moduleBatchQueue.clearList();
                 // WebGPUBatch_CullDataSet.cullByCameraCullInfo1(cullInfo, this._cpuCullList.elements, this._cpuCullList.length, moduleBatchQueue.opaqueQueue, moduleBatchQueue.transparentQueue, context);
                 // 遍历cpu cull list与gpu缓存的list
-                _totalCullArray[0] = this._cpuCullList;
-                _totalCullArray[1] = this._gpuCUllPass._cacheCameraPreCullList;
-                WebGPUBatch_CullDataSet.cullByCameraCullInfo2(cullInfo, _totalCullArray, moduleBatchQueue.opaqueQueue, moduleBatchQueue.transparentQueue, context);
+
+                this._cpuCameraCullResult.needCullStatic = true;
+
+                if (this._cameraChangeMask == Stat.loopCount)//这帧更新了位置
+                {
+                    this._cpuCameraCullResult.clear();
+                    this._cpuCullList._oneBatchCullList = this._gpuCUllPass._cacheCameraPreCullList;
+                } else {//如果没有更新位置  只需要检测dynamic和改变了的oneBatch
+                    this._cpuCameraCullResult.needCullStatic = this._cpuCullList._staticChangeMask == Stat.loopCount;
+                    this._cpuCameraCullResult._dynamicCullResult.clear();
+                    this._cpuCullList._tempCullList.clear();
+                    this._cpuCullList._oneBatchCullList = this._cpuCullList._tempCullList;
+                    let batchMarks = this._gpuCUllPass.oneBatchMarks;
+                    for (var i = 0; i < batchMarks.elements.length; i++) {
+                        let batchmark = batchMarks.elements[i];
+                        if (batchmark) {
+                            if (batchmark.stateChangeMask == Stat.loopCount && (batchmark.cullAdditionalInfo.preCameraCullNode != null)) {
+                                this._cpuCullList._oneBatchCullList.add(batchmark.cullAdditionalInfo.preCameraCullNode);
+                            }
+                        }
+                    }
+                }
+                //裁剪
+                WebGPUBatch_CullDataSet.cullByCameraCullInfo2(cullInfo, this._cpuCullList, this._cpuCameraCullResult, moduleBatchQueue.transparentQueue, context);
+                //组织queue
+                this._cpuCameraCullResult.mergeResoult(moduleBatchQueue.opaqueQueue, moduleBatchQueue.transparentQueue);
                 break;
             case BatchCullMode.DirectLight:
                 cullInfo = this._dirShadowCullInfo[cullInfoIndex];
                 moduleBatchQueue = this._shadowBatchQueue.elements[cullInfoIndex];
                 moduleBatchQueue.clearList();
+                this._cpuDirCullResoult.needCullStatic = true;
                 // WebGPUBatch_CullDataSet.cullDirectLightShadow1(cullInfo, this._cpuCullList.elements, this._cpuCullList.length, moduleBatchQueue.opaqueQueue, context);
                 // 遍历cpu cull list与gpu缓存的list
-                _totalCullArray[0] = this._cpuCullList;
-                _totalCullArray[1] = this._gpuCUllPass._cacheDirPreCullList;
-                WebGPUBatch_CullDataSet.cullDirectLightShadow2(cullInfo, _totalCullArray, moduleBatchQueue.opaqueQueue, context);
+                if (this._dirCullChangeMask == Stat.loopCount)//这帧更新了位置 
+                {
+                    this._cpuDirCullResoult.clear();
+                    this._cpuCullList._oneBatchCullList = this._gpuCUllPass._cacheDirPreCullList;
+                } else {//如果没有更新位置  只需要检测dynamic和改变了的oneBatch
+                    this._cpuDirCullResoult.needCullStatic = this._cpuCullList._staticChangeMask == Stat.loopCount;
+                    this._cpuDirCullResoult._dynamicCullResult.clear();
+                    this._cpuCullList._tempCullList.clear();
+                    this._cpuCullList._oneBatchCullList = this._cpuCullList._tempCullList;
+                    let batchMarks = this._gpuCUllPass.oneBatchMarks;
+                    for (var i = 0; i < batchMarks.elements.length; i++) {
+                        let batchmark = batchMarks.elements[i];
+                        if (batchmark) {
+                            if (batchmark.stateChangeMask == Stat.loopCount && (batchmark.cullAdditionalInfo.preDirCullNode != null)) {
+                                this._cpuCullList._oneBatchCullList.add(batchmark.cullAdditionalInfo.preDirCullNode);
+                            }
+                        }
+                    }
+                }
+                //裁剪
+                WebGPUBatch_CullDataSet.cullDirectLightShadow2(cullInfo, this._cpuCullList, this._cpuDirCullResoult, context);
+                //组织queue
+                this._cpuDirCullResoult.mergeResoult(moduleBatchQueue.opaqueQueue, null);
                 break;
             case BatchCullMode.Spot:
-                cullInfo = this._spotCullInfo[cullInfoIndex];
-                moduleBatchQueue = this._spotBatchQueue.elements[cullInfoIndex];
-                moduleBatchQueue.clearList();
-                WebGPUBatch_CullDataSet.cullSpotShadow(cullInfo, this._cpuCullList.elements, this._cpuCullList.length, moduleBatchQueue.opaqueQueue, context);
+                // cullInfo = this._spotCullInfo[cullInfoIndex];
+                // moduleBatchQueue = this._spotBatchQueue.elements[cullInfoIndex];
+                // moduleBatchQueue.clearList();
+                // WebGPUBatch_CullDataSet.cullSpotShadow(cullInfo, this._cpuCullList.elements, this._cpuCullList.length, moduleBatchQueue.opaqueQueue, context);
                 break;
         }
-        moduleBatchQueue.opaqueQueue.sort();
-        this._gpuCUllPass.appendRenderELement(cullMode, cullInfoIndex, moduleBatchQueue, cullInfo, context);
+
+        this._gpuCUllPass.appendRenderELement(cullMode, cullInfoIndex, moduleBatchQueue, cullInfo, context, this);
 
         return moduleBatchQueue;
     }
+
+    appendRenderElementUseForward(cullMode: BatchCullMode, cullInfoIndex: number, context: WebGPURenderContext3D): IModuleAgentResource {
+        if (this._list.length > 0 || this._checkCPUCullList.length > 0) {
+            if (this._updateMark == context.sceneUpdataMask) {
+                this._updateMark = context.sceneUpdataMask;
+                //数据更新
+                let length = this._changeInstanceData.length;//再处理数据更新
+                if (length > 0) {
+                    this._gpuCUllPass.updateData(this._changeInstanceData);
+                }
+                this._changeInstanceData.length = 0;
+            }
+        }
+        let moduleBatchQueue: WebGPUBatchQueue;
+        let resoult: WebGPUMeshBatchCPUCullResult;
+        switch (cullMode) {
+            case BatchCullMode.Camera:
+                moduleBatchQueue = this._mainBatchQueue.elements[cullInfoIndex];
+                resoult = this._cpuCameraCullResult;
+                break;
+
+            case BatchCullMode.DirectLight:
+                moduleBatchQueue = this._shadowBatchQueue.elements[cullInfoIndex];
+                resoult = this._cpuDirCullResoult;
+                break;
+            default:
+                break;
+        }
+        this._gpuCUllPass.applyGetResoultCull(cullMode, cullInfoIndex, this);
+        {
+            let opaqueQueue = resoult._dynamicCullResult;
+            let queElement = opaqueQueue.elements;
+            let queLength = opaqueQueue.elements.length;
+            for (var i = 0; i < queLength; i++) {
+                (queElement[i].owner as WebGPUBaseRenderNode)._renderUpdatePre(context);
+            }
+
+        }
+
+        return moduleBatchQueue;
+    }
+
     release(): void {
         this._cameraCullInfo = null;
         this._dirShadowCullInfo = null;
@@ -358,11 +579,12 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
         this._gpuCUllPass.release();
         this._gpuCUllPass = null;
 
-        for (var i of this._batchOpaqueMarks) {
-            for (var j of this._batchOpaqueMarks[i]) {
-                (this._batchOpaqueMarks[i] as OneBatchMark).release();
+        this._batchOpaqueMarks.forEach((value, key) => {
+            for (let j in value) {
+                (value[j] as OneBatchMark).release();
             }
-        }
+        });
+        this._batchOpaqueMarks.clear();
 
         this._list.clear();
         this._list = null;
