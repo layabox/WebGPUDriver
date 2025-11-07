@@ -410,7 +410,9 @@ export class BatchCullPass {
         //更新IndirectDrawBuffer的update标记位
         for (var i = 0; i < createElementCount; i++) {
             let onebatch = this._needCreateRenderElementBatch.elements[i]
-            onebatch._needCreateRenderElement && onebatch._createRenderElement();
+            if (onebatch.batchRenderList.length > 0 && onebatch._needCreateRenderElement) {
+                onebatch._createRenderElement();
+            }
         }
         this._needCreateRenderElementBatch.clear();
 
