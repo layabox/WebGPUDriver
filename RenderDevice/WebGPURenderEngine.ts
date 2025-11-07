@@ -35,7 +35,7 @@ export class WebGPUConfig {
     /**
      * canvans alpha mode
      */
-    alphaMode: GPUCanvasAlphaMode = 'premultiplied';
+    alphaMode: GPUCanvasAlphaMode = 'opaque';
     /**
      * attach canvans usage
      */
