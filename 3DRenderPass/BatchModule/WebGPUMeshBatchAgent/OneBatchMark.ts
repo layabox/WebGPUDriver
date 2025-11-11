@@ -51,6 +51,8 @@ export class OneBatchMark {
     renderNode: WebGPUBaseRenderNode;
     changeFlag: number = 0;
 
+    changeOnCreate: boolean = false;
+
     needReSetElementIndexBuffer: boolean;
 
     renderLayer: number;
@@ -126,7 +128,7 @@ export class OneBatchMark {
     }
 
     private _changeFlag() {
-        if (this.owner._deviceBufferChange > this.changeFlag) {
+        if (this.changeOnCreate || this.owner._deviceBufferChange > this.changeFlag) {
             //重新绑定VertexBuffer
             this._changeBufferState(this.batchRenderList.elements[0]);
             if (this.owner._IndirectDrawBufferChange > this.changeFlag) {
@@ -134,6 +136,7 @@ export class OneBatchMark {
                 this.renderGeometry.setIndirectDrawBuffer(this.owner.deviceBuffer_IndirectDrawBuffer, this.indexOfCullPass * 5 * 4);
             }
             this.changeFlag = Stat.loopCount;
+            this.changeOnCreate = false;
         }
     }
 

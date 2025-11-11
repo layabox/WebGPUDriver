@@ -432,18 +432,37 @@ export class BatchCullPass {
             return;
         //更新UpdateRender的问题
         this.needUpdateElemenetIndex = false;
-        let elements = this.oneBatchMarks.elements;
-        let elementCount = 0;
 
+
+        let elements = this.oneBatchMarks.elements;
+        let hasExtend: boolean = false;
+        {
+            let currentCount = 0;
+            for (let i = 0; i < elements.length; ++i) {
+                let oneBatch = elements[i];
+                if (oneBatch && oneBatch.canBatch) {
+                    currentCount += oneBatch.elementCount;
+                }
+            }
+
+            if (currentCount > this._maxRenderElementCount) {
+                hasExtend = true;
+                this._extendRenderELementCountBuffer(currentCount);
+            }
+        }
+
+        let elementCount = 0;
         for (var i = 0; i < elements.length; i++) {
             let oneBatch = elements[i];
             if (oneBatch && oneBatch.canBatch) {
                 this.batchPosBuffer[i] = elementCount;
-                if (elementCount + oneBatch.elementCount > this._maxRenderElementCount) {
-                    this._extendRenderELementCountBuffer(elementCount + oneBatch.elementCount);
-                }
                 oneBatch._updateElementBuffer(elementCount);
                 elementCount += oneBatch.elementCount;
+
+                if (hasExtend && oneBatch.changeFlag == this._deviceBufferChange) {
+                    oneBatch.changeOnCreate = true;
+                }
+
             } else {
                 this.batchPosBuffer[i] = 0;
             }
@@ -531,8 +550,8 @@ export class BatchCullPass {
 
     private _getResultParamsArray: Uint32Array = new Uint32Array(8);
     appendRenderELement(cullMode: BatchCullMode, cullInfoIndex: number, batchQueue: WebGPUBatchQueue, cullData: any, context: WebGPURenderContext3D, agnet: WebGPUMeshRenderBatchAgent) {
-        if (this._cullElementCount == 0)
-            return;
+        // if (this._cullElementCount == 0)
+        //     return;
         let bitOffset;
         let isShadow: boolean;
         let cullChange: boolean;
