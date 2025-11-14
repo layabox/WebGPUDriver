@@ -167,7 +167,7 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
     }
 
     protected _canBatch(element: WebGPURenderElement3D) {
-        return element.materialRenderQueue < 2500 && element.canDynamicBatch && element.subShader._owner._enableInstancing;
+        return element.materialRenderQueue < 2500 && element.canDynamicBatch && element.subShader?._owner._enableInstancing;
     }
 
     protected _addBatchMark(renderNode: WebGPUBaseRenderNode) {
@@ -372,7 +372,7 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
         if (!this._cacheInfo) {
             this._cacheInfo = new CameraCullInfo();
             this._cacheInfo.position = new Vector3();
-        } else if (!this._cacheInfo.position.equal(cameraCullInfo.position) || !this._cacheInfo.boundFrustum.equalsBoundFrustum(cameraCullInfo.boundFrustum)) {
+        } else if (!this._cacheInfo.position.equal(cameraCullInfo.position) || !this._cacheInfo.boundFrustum.equalsBoundFrustum(cameraCullInfo.boundFrustum) || this._cacheInfo.cullingMask != cameraCullInfo.cullingMask) {
             //if change
             this._cameraChangeMask = Stat.loopCount;
             cameraCullInfo.boundFrustum.cloneTo(this._cacheInfo.boundFrustum);

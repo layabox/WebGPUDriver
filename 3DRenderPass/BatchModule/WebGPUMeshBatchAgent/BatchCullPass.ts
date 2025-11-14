@@ -578,9 +578,15 @@ export class BatchCullPass {
         // v4.se(this.oneBatchMarks.elements.length, this._cullElementCount, bitOffset,   this._getResultParamsArray);////x:max batchCount y:elementCount z:cullobitData  
         this._getResoultShaderData.setBuffer(Shader3D.propertyNameToID("u_getResultParamsArray"), this._getResultParamsArray as any);
         this._dispartchParams.set(Math.ceil(this.oneBatchMarks.elements.length / BatchCullPass.CULLING_WORKGROUP_SIZE), 1, 1);
-        this._getCullInfoCommandBuffer.addDispatchCommand(this._getCullResoultShader, "clearComputeMain", this._shaderDefine, this._getResoultShaderList, this._dispartchParams);
+
+        if (this._dispartchParams.x > 0) {
+            this._getCullInfoCommandBuffer.addDispatchCommand(this._getCullResoultShader, "clearComputeMain", this._shaderDefine, this._getResoultShaderList, this._dispartchParams);
+        }
+
         this._dispartchParams.set(Math.ceil(this._cullElementCount / BatchCullPass.CULLING_WORKGROUP_SIZE), 1, 1);
-        this._getCullInfoCommandBuffer.addDispatchCommand(this._getCullResoultShader, "getCullResoultComputeMain", this._shaderDefine, this._getResoultShaderList, this._dispartchParams);
+        if (this._dispartchParams.x > 0) {
+            this._getCullInfoCommandBuffer.addDispatchCommand(this._getCullResoultShader, "getCullResoultComputeMain", this._shaderDefine, this._getResoultShaderList, this._dispartchParams);
+        }
         this._getCullInfoCommandBuffer.executeCMDs();
         this._getCullInfoCommandBuffer.clearCMDs();
         this._quickSortList.length = 0;
