@@ -210,9 +210,15 @@ export class OneBatchMark {
         this.needReSetElementIndexBuffer = true;
         this.notifyChange();
         if (element.owner == this._cacheUseNode) {
-            this._cacheUseNode = this.batchRenderList.elements[0].owner;
-            this.renderNode.shaderData = this._cacheUseNode.shaderData;
-            this.renderElement.renderShaderData = this._cacheUseNode.shaderData;
+            if (this.batchRenderList.length > 0) {
+                this._cacheUseNode = this.batchRenderList.elements[0].owner;
+                this.renderNode.shaderData = this._cacheUseNode.shaderData;
+                this.renderElement.renderShaderData = this._cacheUseNode.shaderData;
+            } else {
+                this._cacheUseNode = null;
+                this.renderNode.shaderData = null;
+                this.renderElement.renderShaderData = null;
+            }
         }
 
         if (this.batchRenderList.length == 1 && this.canBatch) {
@@ -228,9 +234,9 @@ export class OneBatchMark {
     release() {
         this.batchRenderList.clear();
         this.batchRenderList = null;
-        this.renderElement.destroy();
-        this.renderGeometry.destroy();
-        this.renderNode.destroy();
+        this.renderElement && this.renderElement.destroy();
+        this.renderGeometry && this.renderGeometry.destroy();
+        this.renderNode && this.renderNode.destroy();
         this._elementInfoArray = null;
         this._instanceStateInfo = null;
         this._cacheUseNode = null;

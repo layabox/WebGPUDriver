@@ -131,8 +131,8 @@ export class WebGPURenderDeviceFactory implements IRenderDeviceFactory {
         const gpuConfig = new WebGPUConfig();
         gpuConfig.alphaMode = "opaque";
         gpuConfig.colorSpace = "srgb"; //TODO 这里感觉会出问题
-        Config.useTextureArray=true;
-        TextRenderConfig.premultiplyAlpha=true;
+        Config.useTextureArray = true;
+        TextRenderConfig.premultiplyAlpha = true;
         switch (Config.powerPreference) {
             case "default":
                 gpuConfig.powerPreference = "high-performance";
