@@ -3,7 +3,6 @@ import { BatchMark } from "../../../d3/core/render/BatchMark";
 import { Laya3DRender } from "../../../d3/RenderObjs/Laya3DRender";
 import { LayaGL } from "../../../layagl/LayaGL";
 import { RenderCapable } from "../../../RenderEngine/RenderEnum/RenderCapable";
-import { RenderInfo } from "../../../renders/RenderInfo";
 import { FastSinglelist, SingletonList } from "../../../utils/SingletonList";
 import { IInstanceRenderBatch, IInstanceRenderElement3D, IRenderElement3D } from "../../DriverDesign/3DRenderPass/I3DRenderPass";
 import { WebGPURenderGeometry } from "../RenderDevice/WebGPURenderGeometry";

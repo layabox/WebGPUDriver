@@ -282,6 +282,8 @@ export class WebGPUTextureContext implements ITextureContext {
 
     private _getGPUTexturePixelByteSize(format: TextureFormat) {
         switch (format) {
+            case TextureFormat.Alpha8:
+                return 1;
             case TextureFormat.R5G6B5:
                 return 2;
             case TextureFormat.R8G8B8:
@@ -333,6 +335,10 @@ export class WebGPUTextureContext implements ITextureContext {
     private _getGPUTextureFormat(format: TextureFormat, useSRGB: boolean): WebGPUTextureFormat {
         let webgpuTextureFormat = WebGPUTextureFormat.rgba8uint;
         switch (format) {
+            case TextureFormat.Alpha8:
+                // WebGPU 中 Alpha8 使用 r8unorm 格式（单通道，8位无符号归一化）
+                webgpuTextureFormat = WebGPUTextureFormat.r8unorm;
+                break;
             case TextureFormat.R5G6B5:
                 return null;
             case TextureFormat.R8G8B8://TODO
@@ -508,6 +514,12 @@ export class WebGPUTextureContext implements ITextureContext {
             typedSize: 1
         }
         switch (format) {
+            case TextureFormat.Alpha8:
+                formatParams.channels = 1;
+                formatParams.bytesPerPixel = 1;
+                formatParams.dataTypedCons = Uint8Array;
+                formatParams.typedSize = 1;
+                return formatParams;
             case TextureFormat.R8G8B8A8:
                 formatParams.channels = 4;
                 formatParams.bytesPerPixel = 4;
