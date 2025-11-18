@@ -116,6 +116,7 @@ export class BatchCullPass {
 
     _cacheCameraPreCullList: SingletonList<WebGPUBaseRenderNode> = new SingletonList();
     _cacheDirPreCullList: SingletonList<WebGPUBaseRenderNode> = new SingletonList();
+    _cacheSpotPreCullList: SingletonList<WebGPUBaseRenderNode> = new SingletonList();
 
     constructor() {
         this._computeShader = WebGPUMeshBathShaderInit.cullComputeShader;
@@ -602,8 +603,10 @@ export class BatchCullPass {
                         this._quickSortList.add(batchMark.renderElement);
                         if (cullMode == BatchCullMode.Camera) {
                             batchMark.cullAdditionalInfo.camCullRes = true;
-                        } else {
+                        } else if (cullMode == BatchCullMode.DirectLight) {
                             batchMark.cullAdditionalInfo.dirCullRes = true;
+                        } else if (cullMode == BatchCullMode.Spot) {
+                            batchMark.cullAdditionalInfo.spotCullRes = true;
                         }
                     } else if (!cullChange && batchMark.stateChangeMask != Stat.loopCount) {
                         let oldRes = (cullMode == BatchCullMode.Camera) ? batchMark.cullAdditionalInfo.camCullRes : batchMark.cullAdditionalInfo.dirCullRes;
@@ -617,8 +620,12 @@ export class BatchCullPass {
                         }
                         if ((cullMode == BatchCullMode.Camera))
                             batchMark.cullAdditionalInfo.camCullRes = res;
-                        else
+                        else if (cullMode == BatchCullMode.DirectLight) {
                             batchMark.cullAdditionalInfo.dirCullRes = res;
+                        }
+                        else if (cullMode == BatchCullMode.Spot) {
+                            batchMark.cullAdditionalInfo.spotCullRes = res;
+                        }
                     }
                 }
             }

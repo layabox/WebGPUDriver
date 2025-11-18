@@ -30,6 +30,9 @@ class CullAdditionalInfo {
     dirCullRes: boolean = false;
     preDirCullNode: WebGPUBaseRenderNode = null;
 
+    //Spotlight
+    spotCullRes: boolean = false;
+    preSpotCullNode: WebGPUBaseRenderNode = null;
 }
 
 
