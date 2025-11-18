@@ -362,8 +362,10 @@ export class BatchCullPass {
             //instanceData update
             let instanceIndex = cullPassIndex * this._wholeInsStride;
             this.buffer_InstanceData.set(node.transform.worldMatrix.elements, instanceIndex);
-            //TODO lightmap set
+
             node._worldParams.writeTo(this.buffer_InstanceData, instanceIndex + this._worldParamsOffset);
+
+            node.lightmapScaleOffset.writeTo(this.buffer_InstanceData, instanceIndex + 16);
 
             let record = (node.customData as renderNodeCustomData).batchRecoards;
             for (var j = 0; j < record.length; j++) {
