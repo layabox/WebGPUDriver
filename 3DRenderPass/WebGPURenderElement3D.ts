@@ -180,7 +180,6 @@ export class WebGPURenderElement3D implements IRenderElement3D, IRenderPipelineI
      * @param context 
      */
     protected _compileShader(context: WebGPURenderContext3D) {
-        let comDef = this._getShaderInstanceDefines(context);
         //查找着色器对象缓存
         var passes: ShaderPass[] = this.subShader._passes;
         let renderCount = 0;
@@ -203,7 +202,8 @@ export class WebGPURenderElement3D implements IRenderElement3D, IRenderPipelineI
 
             let attributeLocations = this.geometry.bufferState._attriLocArray;
             pass.moduleData.attributeLocations = attributeLocations;
-
+            // 每次重新获取comDef，确保每个pass都有完整的宏定义
+            let comDef = this._getShaderInstanceDefines(context);
             var shaderIns = pass.withCompile(comDef, false) as WebGPUShaderInstance;
             if (this._drawCacheArray[renderCount]) {
                 let oneInfo = this._drawCacheArray[renderCount];
