@@ -14,6 +14,22 @@ export interface GlslangCompiler {
         info_log: string,
         success: boolean
     };
+
+    preprocess_compute(glslSource: string, stage: "compute"): {
+        success: boolean,
+        preprocessed_code: string,
+        info_log: string,
+        uniforms: Map<string, { type: string, format?: string, access?: "readonly" | "writeonly" | "readwrite" }>,
+        ssbos: Map<string, "readonly" | "writeonly" | "readwrite">,
+        ubos: Map<string, string>,
+        samplers: Map<string, { type: string }>
+    }
+
+    glsl450_combine_to_spirv(glslSource: string, stage: "vertex" | "fragment" | "compute", splitSampler: boolean): {
+        spirv: Uint32Array,
+        info_log: string,
+        success: boolean
+    };
 };
 
 export interface NagaCompiler {

@@ -61,6 +61,7 @@ export class WebGPUComputeShaderInstance implements IComputeShader {
      * @param info 着色器编译信息
      */
     public compile(info: ComputeShaderProcessInfo): void {
+        const engine = WebGPURenderEngine._instance;
 
         let node = info.node;
         let compileDefine = info.defineData;
@@ -73,18 +74,23 @@ export class WebGPUComputeShaderInstance implements IComputeShader {
         }
         this.uniformCommandMap = other;
 
-        let glsl = GLSLForVulkanGenerator.proccessCompute(_defineStrings, this.uniformSetMap, node, info.name);
+        let processResult = GLSLForVulkanGenerator.proccessCompute(_defineStrings, this.uniformCommandMap, this.uniformSetMap, node, info.name);
+        let glsl = processResult.code;
+        let splitSampler = processResult.hasSampler;
 
-        const engine = WebGPURenderEngine._instance;
+        let spvRes = engine.shaderCompiler.glslang.glsl450_combine_to_spirv(glsl, 'compute', splitSampler);
 
-        let spvRes = engine.shaderCompiler.glslang.glsl450_to_spirv(glsl, 'compute');
         if (!spvRes.success) {
             console.error(`WebGPUComputeShaderInstance ${info.name} compile error:`, spvRes.info_log);
+            return;
         }
 
         let spriv = new Uint8Array(spvRes.spirv.buffer, spvRes.spirv.byteOffset, spvRes.spirv.byteLength);
 
         let wgls = engine.shaderCompiler.naga.spirv_to_wgsl(spriv, false);
+        if (engine.wgslLanguageFeatures.has("readonly_and_readwrite_storage_textures")) {
+            wgls = "requires readonly_and_readwrite_storage_textures;\n\n" + wgls;
+        }
 
         //创建BindGroupLayouts
         this._shaderModule = this._device.createShaderModule({
