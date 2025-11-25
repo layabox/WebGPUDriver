@@ -143,7 +143,9 @@ export class WebGPURenderGeometry implements IRenderGeometryElement {
         this.drawType = drawType;
         this.indexFormat = IndexFormat.UInt16;
         this._instanceCount = 1;
+        this.drawParams = new FastSinglelist();
     }
+    drawParams: FastSinglelist<number>;
 
     private _getCacheInfo(): void {
 
@@ -172,6 +174,7 @@ export class WebGPURenderGeometry implements IRenderGeometryElement {
     }
 
     getDrawDataParams(out: FastSinglelist<number>): void {
+        out && this.drawParams.cloneTo(out);
         out.length = 0;
         if (this.drawType == DrawType.DrawArray || this.drawType == DrawType.DrawArrayInstance) {
             this._drawArrayInfo.cloneTo(out);
@@ -183,6 +186,8 @@ export class WebGPURenderGeometry implements IRenderGeometryElement {
     setDrawArrayParams(first: number, count: number): void {
         this._drawArrayInfo.add(first);
         this._drawArrayInfo.add(count);
+        this.drawParams.add(first);
+        this.drawParams.add(count);
     }
 
     setDrawElemenParams(count: number, offset: number): void {
@@ -190,6 +195,8 @@ export class WebGPURenderGeometry implements IRenderGeometryElement {
         this._drawElementInfo.add(offset);
         this._drawElementInfo.add(count)
         this._drawElementInfo0 = (this._drawElementInfo.length == 2);
+        this.drawParams.add(offset);
+        this.drawParams.add(count);
     }
 
     setInstanceRenderOffset(offset: number, instanceCount: number) {
@@ -212,6 +219,7 @@ export class WebGPURenderGeometry implements IRenderGeometryElement {
         this._drawElementInfo0 = null;
         this._drawArrayInfo && (this._drawArrayInfo.length = 0);
         this._drawIndirectInfo && (this._drawIndirectInfo.length = 0);
+        this.drawParams.length = 0;
     }
 
     cloneTo(obj: WebGPURenderGeometry) {
@@ -223,6 +231,8 @@ export class WebGPURenderGeometry implements IRenderGeometryElement {
         this._drawElementInfo?.cloneTo(obj._drawElementInfo);
         obj._drawElementInfo0 = this._drawElementInfo0;
         obj._drawIndirectInfo = this._drawIndirectInfo?.slice();
+        this.drawParams.elements = obj.drawParams.elements.slice();
+        this.drawParams.length = obj.drawParams.length;
     }
 
 
@@ -346,5 +356,6 @@ export class WebGPURenderGeometry implements IRenderGeometryElement {
     }
 
     destroy(): void {
+        delete this.drawParams;
     }
 }
