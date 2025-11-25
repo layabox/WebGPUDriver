@@ -116,6 +116,7 @@ export class BatchCullPass {
 
     _cacheCameraPreCullList: SingletonList<WebGPUBaseRenderNode> = new SingletonList();
     _cacheDirPreCullList: SingletonList<WebGPUBaseRenderNode> = new SingletonList();
+    _cacheSpotPreCullList: SingletonList<WebGPUBaseRenderNode> = new SingletonList();
 
     constructor() {
         this._computeShader = WebGPUMeshBathShaderInit.cullComputeShader;
@@ -362,8 +363,10 @@ export class BatchCullPass {
             //instanceData update
             let instanceIndex = cullPassIndex * this._wholeInsStride;
             this.buffer_InstanceData.set(node.transform.worldMatrix.elements, instanceIndex);
-            //TODO lightmap set
+
             node._worldParams.writeTo(this.buffer_InstanceData, instanceIndex + this._worldParamsOffset);
+
+            node.lightmapScaleOffset.writeTo(this.buffer_InstanceData, instanceIndex + 16);
 
             let record = (node.customData as renderNodeCustomData).batchRecoards;
             for (var j = 0; j < record.length; j++) {
@@ -578,9 +581,15 @@ export class BatchCullPass {
         // v4.se(this.oneBatchMarks.elements.length, this._cullElementCount, bitOffset,   this._getResultParamsArray);////x:max batchCount y:elementCount z:cullobitData  
         this._getResoultShaderData.setBuffer(Shader3D.propertyNameToID("u_getResultParamsArray"), this._getResultParamsArray as any);
         this._dispartchParams.set(Math.ceil(this.oneBatchMarks.elements.length / BatchCullPass.CULLING_WORKGROUP_SIZE), 1, 1);
-        this._getCullInfoCommandBuffer.addDispatchCommand(this._getCullResoultShader, "clearComputeMain", this._shaderDefine, this._getResoultShaderList, this._dispartchParams);
+
+        if (this._dispartchParams.x > 0) {
+            this._getCullInfoCommandBuffer.addDispatchCommand(this._getCullResoultShader, "clearComputeMain", this._shaderDefine, this._getResoultShaderList, this._dispartchParams);
+        }
+
         this._dispartchParams.set(Math.ceil(this._cullElementCount / BatchCullPass.CULLING_WORKGROUP_SIZE), 1, 1);
-        this._getCullInfoCommandBuffer.addDispatchCommand(this._getCullResoultShader, "getCullResoultComputeMain", this._shaderDefine, this._getResoultShaderList, this._dispartchParams);
+        if (this._dispartchParams.x > 0) {
+            this._getCullInfoCommandBuffer.addDispatchCommand(this._getCullResoultShader, "getCullResoultComputeMain", this._shaderDefine, this._getResoultShaderList, this._dispartchParams);
+        }
         this._getCullInfoCommandBuffer.executeCMDs();
         this._getCullInfoCommandBuffer.clearCMDs();
         this._quickSortList.length = 0;
@@ -594,8 +603,10 @@ export class BatchCullPass {
                         this._quickSortList.add(batchMark.renderElement);
                         if (cullMode == BatchCullMode.Camera) {
                             batchMark.cullAdditionalInfo.camCullRes = true;
-                        } else {
+                        } else if (cullMode == BatchCullMode.DirectLight) {
                             batchMark.cullAdditionalInfo.dirCullRes = true;
+                        } else if (cullMode == BatchCullMode.Spot) {
+                            batchMark.cullAdditionalInfo.spotCullRes = true;
                         }
                     } else if (!cullChange && batchMark.stateChangeMask != Stat.loopCount) {
                         let oldRes = (cullMode == BatchCullMode.Camera) ? batchMark.cullAdditionalInfo.camCullRes : batchMark.cullAdditionalInfo.dirCullRes;
@@ -609,8 +620,12 @@ export class BatchCullPass {
                         }
                         if ((cullMode == BatchCullMode.Camera))
                             batchMark.cullAdditionalInfo.camCullRes = res;
-                        else
+                        else if (cullMode == BatchCullMode.DirectLight) {
                             batchMark.cullAdditionalInfo.dirCullRes = res;
+                        }
+                        else if (cullMode == BatchCullMode.Spot) {
+                            batchMark.cullAdditionalInfo.spotCullRes = res;
+                        }
                     }
                 }
             }
