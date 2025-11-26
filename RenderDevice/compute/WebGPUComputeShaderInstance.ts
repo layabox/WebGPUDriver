@@ -34,10 +34,6 @@ export class WebGPUComputeShaderInstance implements IComputeShader {
         this._device = WebGPURenderEngine._instance.getDevice();
         this.name = name;
     }
-    HasKernel(kernel: string): boolean {
-        throw new NotImplementedError();
-    }
-
 
     /**
      * 序列化着色器
