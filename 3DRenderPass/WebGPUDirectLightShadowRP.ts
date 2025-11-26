@@ -170,6 +170,7 @@ export class WebGPUDirectLightShadowRP {
     render(context: WebGPURenderContext3D, list: WebBaseRenderNode[], count: number) {
         const sceneData = context.sceneData;
         const originCameraData = context.cameraData;
+        const originInvertY = context.invertY;
         const shadowMap = this.destTarget;
         context.pipelineMode = 'ShadowCaster';
         context.setRenderTarget(shadowMap as WebGPUInternalRT, RenderClearFlag.Depth);
@@ -203,6 +204,7 @@ export class WebGPUDirectLightShadowRP {
             sliceData.cameraShaderValue.setTexture(DepthPass.DEPTHTEXTURE, cameraDephtTex);
 
             context.cameraData = sliceData.cameraShaderValue as WebGPUShaderData;
+            context.invertY = false;
             context.cameraUpdateMask++;
 
             const resolution = sliceData.resolution;
@@ -233,6 +235,7 @@ export class WebGPUDirectLightShadowRP {
 
         context.restoreViewPortAndScissor();
         context.cameraData = originCameraData;
+        context.invertY = originInvertY;
         context.cameraUpdateMask++;
     }
 
