@@ -3,8 +3,10 @@ import { WebGPURenderEngine } from "../WebGPURenderEngine";
 import { ComputeShaderProcessInfo, IComputeShader } from "../../../DriverDesign/RenderDevice/ComputeShader/IComputeShader";
 import { WebGPUCommandUniformMap } from "../WebGPUCommandUniformMap";
 import { WebGPUBindGroupHelper, WebGPUUniformPropertyBindingInfo } from "../WebGPUBindGroupHelper";
+import { Shader3D } from "../../../../RenderEngine/RenderShader/Shader3D";
+import { GLSLForVulkanGenerator } from "../GLSLForVulkanGenerator";
 
-
+const _defineStrings: Array<string> = [];
 
 export class WebGPUComputeShaderInstance implements IComputeShader {
     static idCounter: number = 0;
@@ -32,10 +34,6 @@ export class WebGPUComputeShaderInstance implements IComputeShader {
         this._device = WebGPURenderEngine._instance.getDevice();
         this.name = name;
     }
-    HasKernel(kernel: string): boolean {
-        throw new NotImplementedError();
-    }
-
 
     /**
      * 序列化着色器
@@ -59,20 +57,40 @@ export class WebGPUComputeShaderInstance implements IComputeShader {
      * @param info 着色器编译信息
      */
     public compile(info: ComputeShaderProcessInfo): void {
-        let code = info.code;
-        //经过一系列的操作和变换  比如spriv  或者glsl转换wgsl
-        //分析字符串  得到uniformSetMap
-        //分析字符串  得到所有的entryPoints
-        //临时方案，后面换成自动方案
-        let other = info.other as WebGPUCommandUniformMap[];
+        const engine = WebGPURenderEngine._instance;
+
+        let node = info.node;
+        let compileDefine = info.defineData;
+        _defineStrings.length = 0;
+        Shader3D._getNamesByDefineData(compileDefine, _defineStrings);
+
+        let other = info.uniformMaps as WebGPUCommandUniformMap[];
         for (let i = 0, n = other.length; i < n; i++) {
             this.uniformSetMap.set(i, WebGPUBindGroupHelper.createBindPropertyInfoArrayByCommandMap(i, [other[i]._stateName], true));
         }
         this.uniformCommandMap = other;
 
+        let processResult = GLSLForVulkanGenerator.proccessCompute(_defineStrings, this.uniformCommandMap, this.uniformSetMap, node, info.name);
+        let glsl = processResult.code;
+        let splitSampler = processResult.hasSampler;
+
+        let spvRes = engine.shaderCompiler.glslang.glsl450_combine_to_spirv(glsl, 'compute', splitSampler);
+
+        if (!spvRes.success) {
+            console.error(`WebGPUComputeShaderInstance ${info.name} compile error:`, spvRes.info_log);
+            return;
+        }
+
+        let spriv = new Uint8Array(spvRes.spirv.buffer, spvRes.spirv.byteOffset, spvRes.spirv.byteLength);
+
+        let wgls = engine.shaderCompiler.naga.spirv_to_wgsl(spriv, false);
+        if (engine.wgslLanguageFeatures.has("readonly_and_readwrite_storage_textures")) {
+            wgls = "requires readonly_and_readwrite_storage_textures;\n\n" + wgls;
+        }
+
         //创建BindGroupLayouts
         this._shaderModule = this._device.createShaderModule({
-            code: code
+            code: wgls
         });
 
         this._shaderModule.getCompilationInfo().then((value: GPUCompilationInfo) => {

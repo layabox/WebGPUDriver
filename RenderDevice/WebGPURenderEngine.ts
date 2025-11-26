@@ -93,6 +93,8 @@ export class WebGPURenderEngine extends EventDispatcher implements IRenderEngine
     private _adapterSupportedExtensions: GPUFeatureName[];
     private _deviceEnabledExtensions: GPUFeatureName[];
 
+    readonly wgslLanguageFeatures: WGSLLanguageFeatures;
+
     gpuBufferMgr: WebGPUBufferManager; //GPU大内存管理器
 
     useSPRIV: boolean = false;
@@ -112,8 +114,10 @@ export class WebGPURenderEngine extends EventDispatcher implements IRenderEngine
         super();
         this._config = config;
         this._canvas = canvas;
-        if (navigator.gpu)
+        if (navigator.gpu) {
             WebGPURenderEngine._instance = this;
+            this.wgslLanguageFeatures = navigator.gpu.wgslLanguageFeatures;
+        }
         else console.error('WebGPU is not supported by your browser');
 
         this.gpuBufferMgr = new WebGPUBufferManager(this, true);

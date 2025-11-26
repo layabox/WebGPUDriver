@@ -4,13 +4,20 @@ import { ComputeShader } from "../../../../DriverDesign/RenderDevice/ComputeShad
 import { ShaderDataType } from "../../../../DriverDesign/RenderDevice/ShaderData";
 import { ShaderDefine } from "../../../../RenderModuleData/Design/ShaderDefine";
 import { BatchCullPass } from "./BatchCullPass";
-import cullBatchCompute from "./shaderCode/cullBatchCompute.fs"
-import getRenderResourt from "./shaderCode/getRenderResourt.fs"
+// import cullBatchCompute from "./shaderCode/cullBatchCompute.fs"
+// import getRenderResourt from "./shaderCode/getRenderResourt.fs"
+
+import CullResourceCommon from "./shaderCode/CullResultCommon.glsl"
+import ClearCullResultCode from "./shaderCode/ClearCullResult.cs.glsl"
+import GetCullResultCode from "./shaderCode/GetCullResult.cs.glsl"
+import CullBatchComputeCode from "./shaderCode/CullBatchCompute.cs.glsl"
+
 export class WebGPUMeshBathShaderInit {
     static inited: boolean = false;
     static renderCommandMap: string = "StorageInstanceBatch";
     static cullComputeShader: ComputeShader;
     static getCullResoultComputeShader: ComputeShader;
+    static clearCullResourceShader: ComputeShader;
 
     /**
      * @en Using instance
@@ -31,10 +38,10 @@ export class WebGPUMeshBathShaderInit {
         uniformMap.addShaderUniform(Shader3D.propertyNameToID("u_computeMaxID"), "u_computeMaxID", ShaderDataType.Int);
 
         let uniformMap1 = LayaGL.renderDeviceFactory.createGlobalUniformMap("BatchCull_NodeInfo");
-        uniformMap1.addShaderUniform(Shader3D.propertyNameToID("cullInfoDatas"), "cullInfoDatas", ShaderDataType.ReadOnlyDeviceBuffer);
-        uniformMap1.addShaderUniform(Shader3D.propertyNameToID("cullResourt"), "cullResourt", ShaderDataType.DeviceBuffer);
+        uniformMap1.addShaderUniform(Shader3D.propertyNameToID("CullInfoDatas"), "CullInfoDatas", ShaderDataType.ReadOnlyDeviceBuffer);
+        uniformMap1.addShaderUniform(Shader3D.propertyNameToID("CullResourtBuffer"), "CullResourtBuffer", ShaderDataType.DeviceBuffer);
 
-        let computeShader = ComputeShader.createComputeShader(`cullBatchCompute`, cullBatchCompute, [uniformMap, uniformMap1]);
+        let computeShader = ComputeShader.createComputeShader(`cullBatchCompute`, CullBatchComputeCode, [uniformMap, uniformMap1]);
         WebGPUMeshBathShaderInit.cullComputeShader = computeShader;
     }
 
@@ -44,24 +51,26 @@ export class WebGPUMeshBathShaderInit {
         uniformMap.addShaderUniformArray(Shader3D.propertyNameToID("u_getResultParamsArray"), "u_getResultParamsArray", ShaderDataType.Vector4u, 2);
         //主要用来处理indirectDrawBuffer  elementsInfoBuffer
         let uniformMap1 = LayaGL.renderDeviceFactory.createGlobalUniformMap("BatchCull_getResultNode");
-        uniformMap1.addShaderUniform(Shader3D.propertyNameToID("indirectArgs"), "indirectArgs", ShaderDataType.DeviceBuffer);
-        uniformMap1.addShaderUniform(Shader3D.propertyNameToID("batchPosBuffer"), "batchPosBuffer", ShaderDataType.ReadOnlyDeviceBuffer);
-        uniformMap1.addShaderUniform(Shader3D.propertyNameToID("cullResourt"), "cullResourt", ShaderDataType.ReadOnlyDeviceBuffer);
-        uniformMap1.addShaderUniform(Shader3D.propertyNameToID("elementsInfoBuffer"), "elementsInfoBuffer", ShaderDataType.ReadOnlyDeviceBuffer);
-         uniformMap1.addShaderUniform(Shader3D.propertyNameToID("instanceDatas"), "instanceDatas", ShaderDataType.ReadOnlyDeviceBuffer);
-         uniformMap1.addShaderUniform(Shader3D.propertyNameToID("worldinsDatas"), "worldinsDatas", ShaderDataType.DeviceBuffer);
-         uniformMap1.addShaderUniform(Shader3D.propertyNameToID("lightmapOffsetDatas"), "lightmapOffsetDatas", ShaderDataType.DeviceBuffer);
+        uniformMap1.addShaderUniform(Shader3D.propertyNameToID("IndirectArgsBuffer"), "IndirectArgsBuffer", ShaderDataType.DeviceBuffer);
+        uniformMap1.addShaderUniform(Shader3D.propertyNameToID("BatchPosBuffer"), "BatchPosBuffer", ShaderDataType.ReadOnlyDeviceBuffer);
+        uniformMap1.addShaderUniform(Shader3D.propertyNameToID("CullResourtBuffer"), "CullResourtBuffer", ShaderDataType.ReadOnlyDeviceBuffer);
+        uniformMap1.addShaderUniform(Shader3D.propertyNameToID("ElementsInfoBuffer"), "ElementsInfoBuffer", ShaderDataType.ReadOnlyDeviceBuffer);
+        uniformMap1.addShaderUniform(Shader3D.propertyNameToID("InstanceDatasBuffer"), "InstanceDatasBuffer", ShaderDataType.ReadOnlyDeviceBuffer);
+        uniformMap1.addShaderUniform(Shader3D.propertyNameToID("WorldInsDatasBuffer"), "WorldInsDatasBuffer", ShaderDataType.DeviceBuffer);
+        uniformMap1.addShaderUniform(Shader3D.propertyNameToID("LightmapOffsetDatasBuffer"), "LightmapOffsetDatasBuffer", ShaderDataType.DeviceBuffer);
 
-        WebGPUMeshBathShaderInit.getCullResoultComputeShader = ComputeShader.createComputeShader("getRenderResourt", getRenderResourt, [uniformMap, uniformMap1]);
+        Shader3D.addInclude("CullResourceCommon.glsl", CullResourceCommon);
+
+        WebGPUMeshBathShaderInit.getCullResoultComputeShader = ComputeShader.createComputeShader("GetRenderResult", GetCullResultCode, [uniformMap, uniformMap1]);
+
+        WebGPUMeshBathShaderInit.clearCullResourceShader = ComputeShader.createComputeShader("ClearCullResult", ClearCullResultCode, [uniformMap, uniformMap1]);
     }
-
-
 
     static _initRenderMap() {
         const spriteParms = LayaGL.renderDeviceFactory.createGlobalUniformMap("StorageInstanceBatch");
         spriteParms.addShaderUniform(Shader3D.propertyNameToID("instanceIDBuffer"), "instanceIDBuffer", ShaderDataType.ReadOnlyDeviceBuffer);
-        spriteParms.addShaderUniform(Shader3D.propertyNameToID("batchPosBuffer"), "batchPosBuffer", ShaderDataType.ReadOnlyDeviceBuffer);
-        spriteParms.addShaderUniform(Shader3D.propertyNameToID("instanceDatas"), "instanceDatas", ShaderDataType.ReadOnlyDeviceBuffer);
+        spriteParms.addShaderUniform(Shader3D.propertyNameToID("BatchPosBuffer"), "BatchPosBuffer", ShaderDataType.ReadOnlyDeviceBuffer);
+        spriteParms.addShaderUniform(Shader3D.propertyNameToID("InstanceDatasBuffer"), "InstanceDatasBuffer", ShaderDataType.ReadOnlyDeviceBuffer);
         spriteParms.addShaderUniform(Shader3D.propertyNameToID("u_oneBathMarkIndex"), "u_oneBathMarkIndex", ShaderDataType.Vector4);
     }
 }

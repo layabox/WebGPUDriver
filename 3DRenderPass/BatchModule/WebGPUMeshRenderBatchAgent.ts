@@ -470,7 +470,7 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
             this._cullpassRun(context);
         }
         let moduleBatchQueue: WebGPUBatchQueue;
-        let cullInfo;
+        let cullInfo; 
         //先处理CPU Cull
         switch (cullMode) {
             case BatchCullMode.Camera:

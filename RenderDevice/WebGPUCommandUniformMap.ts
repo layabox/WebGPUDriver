@@ -1,6 +1,6 @@
 import { Shader3D } from "../../../RenderEngine/RenderShader/Shader3D";
 import { BaseTexture } from "../../../resource/BaseTexture";
-import { CommandUniformMap, UniformProperty } from "../../DriverDesign/RenderDevice/CommandUniformMap";
+import { CommandUniformMap, UniformOptions, UniformProperty } from "../../DriverDesign/RenderDevice/CommandUniformMap";
 import { ShaderDataType } from "../../DriverDesign/RenderDevice/ShaderData";
 
 export class WebGPUCommandUniformMap extends CommandUniformMap {
@@ -47,8 +47,8 @@ export class WebGPUCommandUniformMap extends CommandUniformMap {
      * 增加一个Uniform参数，如果Uniform属性是Array，请使用addShaderUniformArray
      * @internal
      */
-    addShaderUniform(propertyID: number, propertyName: string, uniformtype: ShaderDataType): void {
-        let uniform = { id: propertyID, uniformtype, propertyName, arrayLength: 0 }
+    addShaderUniform(propertyID: number, propertyName: string, uniformtype: ShaderDataType, options?: UniformOptions): void {
+        let uniform = { id: propertyID, uniformtype, propertyName, arrayLength: 0, format: options?.format, access: options?.access }
         this._idata.set(propertyID, uniform);
         if (uniformtype < ShaderDataType.Texture2D && uniformtype != ShaderDataType.DeviceBuffer && uniformtype != ShaderDataType.ReadOnlyDeviceBuffer && uniformtype != ShaderDataType.StorageTexture2D) {
             this._hasUniformBuffer = true;

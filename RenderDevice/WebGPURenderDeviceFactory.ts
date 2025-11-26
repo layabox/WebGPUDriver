@@ -159,6 +159,8 @@ export class WebGPURenderDeviceFactory implements IRenderDeviceFactory {
             "rg11b10ufloat-renderable",
             "bgra8unorm-storage",
             "float32-filterable",
+            "texture-formats-tier1",
+            "texture-formats-tier2",
         ];
 
         if (Config.isAlpha) {

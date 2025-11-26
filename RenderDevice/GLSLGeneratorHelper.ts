@@ -19,6 +19,8 @@ export function getTypeString(type: ShaderDataType) {
         case ShaderDataType.Vector4:
         case ShaderDataType.Color:
             return "vec4";
+        case ShaderDataType.Vector4u:
+            return "uvec4";
         case ShaderDataType.Matrix4x4:
             return "mat4";
         case ShaderDataType.Matrix3x3:
@@ -62,7 +64,7 @@ export function getTypeDefaultString(type: ShaderDataType) {
         case ShaderDataType.Vector4:
         case ShaderDataType.Color:
             return "vec4(0.0)";
-       
+
         default:
             return "";
     }

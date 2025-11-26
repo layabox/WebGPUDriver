@@ -32,6 +32,7 @@ export interface WebGPUUniformPropertyBindingInfo {
     texture?: GPUTextureBindingLayout;
     sampler?: GPUSamplerBindingLayout;
     storageTexture?: GPUStorageTextureBindingLayout;
+    format?: string; //storage texture 或 storage buffer 的格式
 };
 
 export class WebGPUBindGroupHelper {
@@ -39,8 +40,8 @@ export class WebGPUBindGroupHelper {
     private static BindGroupPropertyInfoMap: Map<string, WebGPUUniformPropertyBindingInfo[]> = new Map();
 
     /** internal */
-    static CacheBindGroupPropertyInfo(key: string, infos: WebGPUUniformPropertyBindingInfo[]) {
-        if (WebGPUBindGroupHelper.BindGroupPropertyInfoMap.has(key)) {
+    static CacheBindGroupPropertyInfo(key: string, infos: WebGPUUniformPropertyBindingInfo[], force: boolean = false) {
+        if (!force && WebGPUBindGroupHelper.BindGroupPropertyInfoMap.has(key)) {
             console.warn("WebGPUBindGroupHelper.CacheBindGroupPropertyInfo: key already exists, overwriting.");
         }
         WebGPUBindGroupHelper.BindGroupPropertyInfoMap.set(key, infos);
@@ -87,12 +88,14 @@ export class WebGPUBindGroupHelper {
      * 根据unfiformCommandMapArray获得绑定信息
      * @param groupID 
      * @param unifromCommandMapArray 
+     * @param isComputeShader
+     * @param force 强制重新创建
      * @returns 
      */
-    static createBindPropertyInfoArrayByCommandMap(groupID: number, unifromCommandMapArray: string[], isComputeShader: boolean = false): WebGPUUniformPropertyBindingInfo[] {
+    static createBindPropertyInfoArrayByCommandMap(groupID: number, unifromCommandMapArray: string[], isComputeShader: boolean = false, force: boolean = false): WebGPUUniformPropertyBindingInfo[] {
         // 根据groupID和命令映射数组生成唯一的绑定组键值
         const bindGroupKey = this._getBindGroupPropertyID(groupID, unifromCommandMapArray);
-        if (WebGPUBindGroupHelper.BindGroupPropertyInfoMap.has(bindGroupKey)) {
+        if (!force && WebGPUBindGroupHelper.BindGroupPropertyInfoMap.has(bindGroupKey)) {
             return WebGPUBindGroupHelper.BindGroupPropertyInfoMap.get(bindGroupKey);
         }
 
@@ -220,6 +223,8 @@ export class WebGPUBindGroupHelper {
                     }
 
                     if (uniformProperty.uniformtype == ShaderDataType.StorageTexture2D) {
+                        let gpuFormat = getWebGPUFormat(uniformProperty.format);
+                        let gpuAccess = getWebGPUAccess(uniformProperty.access);
                         let info: WebGPUUniformPropertyBindingInfo = {
                             id: 0,
                             set: groupID,
@@ -228,9 +233,10 @@ export class WebGPUBindGroupHelper {
                             propertyId: propertyID,
                             visibility: visibility,
                             type: WebGPUBindingInfoType.storageTexture,
+                            format: uniformProperty.format,
                             storageTexture: {
-                                access: 'write-only',
-                                format: 'rgba8unorm',
+                                access: gpuAccess,
+                                format: gpuFormat,
                                 viewDimension: WebGPUBindGroupHelper._getTextureType(uniformProperty.uniformtype)
                             }
                         }
@@ -239,7 +245,7 @@ export class WebGPUBindGroupHelper {
                 }
             }
         }
-        WebGPUBindGroupHelper.CacheBindGroupPropertyInfo(bindGroupKey, bindingInfos);
+        WebGPUBindGroupHelper.CacheBindGroupPropertyInfo(bindGroupKey, bindingInfos, force);
         return bindingInfos;
     }
 
@@ -351,5 +357,26 @@ export class WebGPUBindGroupHelper {
         WebGPUBindGroupHelper.BindGroupPropertyInfoMap.set(bindGroupKey, bindingInfos);
         return bindingInfos;
 
+    }
+}
+
+
+function getWebGPUFormat(format: string): GPUTextureFormat {
+    switch (format) {
+        case "rgba8":
+            return "rgba8unorm";
+    }
+
+    return "rgba8unorm";
+}
+
+function getWebGPUAccess(access: "readonly" | "writeonly" | "readwrite"): GPUStorageTextureAccess {
+    switch (access) {
+        case "readonly":
+            return "read-only";
+        case "writeonly":
+            return "write-only";
+        case "readwrite":
+            return "read-write";
     }
 }

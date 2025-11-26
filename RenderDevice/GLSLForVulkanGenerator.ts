@@ -1,10 +1,11 @@
+import { constants } from "buffer";
 import { Config3D } from "../../../../Config3D";
 import { LayaGL } from "../../../layagl/LayaGL";
 import { RenderParams } from "../../../RenderEngine/RenderEnum/RenderParams";
 import { Shader3D } from "../../../RenderEngine/RenderShader/Shader3D";
 import { ShaderNode } from "../../../webgl/utils/ShaderNode";
 import { UniformProperty } from "../../DriverDesign/RenderDevice/CommandUniformMap";
-import { ShaderDataType } from "../../DriverDesign/RenderDevice/ShaderData";
+import { ShaderData, ShaderDataType } from "../../DriverDesign/RenderDevice/ShaderData";
 import { getTypeDefaultString, getTypeString, isSamplerType } from "./GLSLGeneratorHelper";
 import { WebGPU_GLSLProcess } from "./GLSLProcess/WebGPU_GLSLProcess";
 import { WebGPUBindGroupHelper, WebGPUBindingInfoType, WebGPUUniformPropertyBindingInfo } from "./WebGPUBindGroupHelper";
@@ -12,7 +13,8 @@ import { WebGPUCommandUniformMap } from "./WebGPUCommandUniformMap";
 import { WebGPURenderEngine } from "./WebGPURenderEngine";
 
 
-const uniformRegex = /\buniform\s+(?:(lowp|mediump|highp)\s+)?(\w+)\s+(\w+)(\s*\[\s*(\d+)\s*\])?\s*;/gm;
+const uniformRegex = /(?:layout\s*\([^)]*\)\s*)?\buniform\s+(?:(lowp|mediump|highp)\s+)?(?:(?:readonly|writeonly|coherent|volatile|restrict)\s+)*(\w+)\s+(\w+)(\s*\[\s*(\d+)\s*\])?\s*;/gm;
+
 const uniformBlockRegex = /(?:layout\s*\([^)]*\)\s*)?uniform\s+(\w+)\s*\{([\s\S]*?)\}\s*;/g;
 
 const glFragColorRegex = /gl_FragColor/g;
@@ -336,6 +338,199 @@ ${fragmentCode}
             appendNewUniform
         };
 
+    }
+
+    static proccessCompute(defines: string[], uniformCommandMaps: WebGPUCommandUniformMap[], uniformMaps: Map<number, WebGPUUniformPropertyBindingInfo[]>, node: ShaderNode, shaderName: string) {
+        const engine = WebGPURenderEngine._instance;
+
+        let defMap: { [key: string]: boolean } = {};
+        for (const define of defines) {
+            defMap[define] = true;
+        }
+
+        let code = node.toscript(defMap, []);
+
+        let computeCode = code.join('\n');
+
+        const defineStrs = defineString(defMap);
+
+        const glslVersion = "#version 450\n";
+
+        const ssboBindingMap = new Map<string, { set: number, binding: number }>();
+
+        const getUniformDeclaration = (uniformMaps: Map<number, WebGPUUniformPropertyBindingInfo[]>, usedTex?: Map<string, { type: string, format?: string, access?: "readonly" | "writeonly" | "readwrite" }>) => {
+            let res = "";
+            uniformMaps.forEach((value, set) => {
+                let binding = 0;
+                for (let uniform of value) {
+                    switch (uniform.type) {
+                        case WebGPUBindingInfoType.storageBuffer: {
+                            let setIndex = set;
+                            let bindingIndex = binding++;
+                            ssboBindingMap.set(uniform.name, { set: setIndex, binding: bindingIndex });
+                            break;
+                        }
+                        case WebGPUBindingInfoType.storageTexture:
+                            {
+                                let access = wgslAccessToGlsl(uniform.storageTexture.access);
+                                res = `${res}layout(${uniform.format ? uniform.format : "rgba8"}, set=${set}, binding=${binding++}) uniform ${access} image2D ${uniform.name};\n`;
+                                break;
+                            }
+                        case WebGPUBindingInfoType.buffer: {
+                            let commandMap = (LayaGL.renderDeviceFactory.createGlobalUniformMap(uniform.name) as WebGPUCommandUniformMap)
+                            if (commandMap._hasUniformBuffer) {
+                                let uniformMap = commandMap._idata;
+                                res = `${res}${uniformMapString(uniformMap, uniform.name, uniform.set, binding++, true, new Map()).code}\n`;
+                            }
+                            break;
+                        }
+                        case WebGPUBindingInfoType.texture: {
+                            const textureName = uniform.name.slice(0, -"_Texture".length);
+
+                            if (!usedTex || usedTex.has(textureName)) {
+                                const textureType = getSamplerTextureType(uniform.texture.sampleType, uniform.texture.viewDimension);
+                                res = `${res}layout(set=${set}, binding=${binding}) uniform ${textureType} ${textureName};\n`;
+                            }
+                            binding += 2;
+                            break;
+                        }
+                        default:
+                            break;
+                    }
+                }
+            });
+
+            return res;
+        }
+
+        const uniformStr = getUniformDeclaration(uniformMaps);
+
+        // // 为 ssbo 声明添加 set binding index
+        // const preprocessCode = ssboStrings(ssboBindingMap, computeCode);
+
+        let resCode = getComputeCode(glslVersion, defineStrs, uniformStr, computeCode);
+
+        // 预处理
+        let preprocessRes = engine.shaderCompiler.glslang.preprocess_compute(resCode, 'compute');
+        if (!preprocessRes.success) {
+            console.error(`WebGPUComputeShaderInstance ${shaderName} preprocess error:`, preprocessRes.info_log);
+            return {};
+        }
+
+        // 移除 uniform 声明
+        computeCode = computeCode.replace(uniformRegex, "");
+
+        if (preprocessRes.uniforms.size > 0 || preprocessRes.ssbos.size > 0) {
+            // 检查是否有新增的 uniform
+            const exists = new Map<number, WebGPUUniformPropertyBindingInfo>();
+            uniformMaps.forEach(properties => {
+                for (let uniform of properties) {
+                    // 当前 shader 中都是 匿名 ubo, 
+                    // 新增的游离 uniform 不应与 ubo 中属性重名
+                    // 因此这里不与 ubo 中每个属性值进行检测
+                    exists.set(uniform.propertyId, uniform);
+                }
+            });
+
+            // let toremove = [];
+
+            // 保证至少存在一个map
+            let additionMaps = uniformCommandMaps[0];
+
+            let addNewUniform = false;
+            let uniformNames = preprocessRes.uniforms.keys();
+            for (let name of uniformNames) {
+                let propertyId = Shader3D.propertyNameToID(name);
+                if (!exists.has(propertyId)) {
+                    // 添加新的 uniform
+                    let info = preprocessRes.uniforms.get(name);
+                    let type = info!.type;
+                    let access = info!.access;
+
+                    let arrayLength = getArrayLength(type);
+                    if (arrayLength > 0) {
+                        type = type.substring(0, type.lastIndexOf('['));
+                        additionMaps.addShaderUniformArray(propertyId, name, getShaderDataType(type), arrayLength);
+                    }
+                    else {
+                        additionMaps.addShaderUniform(propertyId, name, getShaderDataType(type), info);
+                    }
+
+                    addNewUniform = true;
+
+                    // if (!glslTypeIsSampler(type)) {
+                    // toremove.push(name);
+                    // }
+                }
+            }
+            let addNewSSBO = false;
+            let ssboNames = preprocessRes.ssbos.keys();
+            for (let name of ssboNames) {
+                let propertyId = Shader3D.propertyNameToID(name);
+                if (!exists.has(propertyId)) {
+                    // 添加新的 ssbo
+
+                    let shaderType = ShaderDataType.DeviceBuffer;
+
+                    const access = preprocessRes.ssbos.get(name);
+                    if (access == "readonly") {
+                        shaderType = ShaderDataType.ReadOnlyDeviceBuffer;
+                    }
+
+                    additionMaps.addShaderUniform(propertyId, name, shaderType, { access });
+
+                    addNewSSBO = true;
+                }
+                else {
+                    let uniform = exists.get(propertyId)!;
+                    const access = preprocessRes.ssbos.get(name);
+
+                    switch (uniform.buffer.type) {
+                        case "storage":
+                            if (access == "readonly") {
+                                // 访问类型不匹配
+                                console.warn(`Shader ${shaderName} ssbo access type mismatch for ${name}`);
+                            }
+                            break;
+                        case "read-only-storage":
+                            if (access != "readonly") {
+                                // 访问类型不匹配
+                                console.warn(`Shader ${shaderName} ssbo access type mismatch for ${name}`);
+                            }
+                            break;
+                        case "uniform":
+                        default:
+                            break;
+                    }
+                }
+            }
+
+            if (addNewUniform || addNewSSBO) {
+                // const namesStr = toremove.join("|");
+                // const removeRegex = new RegExp(`\\buniform\\s+(?:(?:lowp|mediump|highp)\\s+)?\\w+\\s+(?:${namesStr})\\b(?:\\s*\\[\\s*\\d+\\s*\\])?\\s*;`, "g");
+
+                // 生成新的 resource
+                uniformMaps.set(0, WebGPUBindGroupHelper.createBindPropertyInfoArrayByCommandMap(0, [additionMaps._stateName], true, true));
+            }
+
+            ssboBindingMap.clear();
+            const newUniformStr = getUniformDeclaration(uniformMaps, preprocessRes.uniforms);
+            computeCode = ssboStrings(ssboBindingMap, computeCode);
+
+            resCode = getComputeCode(glslVersion, defineStrs, newUniformStr, computeCode);
+
+            return {
+                code: resCode,
+                hasSampler: preprocessRes.samplers.size > 0
+            };
+        }
+
+        resCode = getComputeCode(glslVersion, defineStrs, uniformStr, computeCode);
+
+        return {
+            code: resCode,
+            hasSampler: preprocessRes.samplers.size > 0
+        };
     }
 
 }
@@ -764,7 +959,6 @@ function getDimensionTextureType(type: GPUTextureViewDimension) {
     }
 }
 
-
 function getShaderDataType(type: string) {
     // todo types
     switch (type) {
@@ -791,14 +985,98 @@ function getShaderDataType(type: string) {
             return ShaderDataType.TextureCube;
         case "sampler2DArray":
             return ShaderDataType.Texture2DArray;
+        case "image2D":
+            return ShaderDataType.StorageTexture2D;
         default:
             return ShaderDataType.None;
     }
+}
 
+function wgslAccessToGlsl(access: GPUStorageTextureAccess) {
+    switch (access) {
+        case "read-only":
+            return "readonly";
+        case "read-write":
+            return "";
+        case "write-only":
+        default:
+            return "writeonly";
+    }
+}
+
+function glslTypeIsSampler(type: string) {
+    switch (type) {
+        case "sampler2D":
+        case "samplerCube":
+        case "sampler2DArray":
+        case "sampler3D":
+        case "samplerCubeArray":
+        case "sampler1D":
+        case "sampler2DShadow":
+        case "samplerCubeShadow":
+        case "sampler2DArrayShadow":
+        case "sampler3DShadow":
+        case "samplerCubeArrayShadow":
+        case "sampler1DShadow":
+            return true;
+        default:
+            return false;
+    }
+}
+
+function getArrayLength(name: string): number {
+    let endPos = name.lastIndexOf(']');
+    let startPos = name.lastIndexOf('[');
+
+    if (startPos != -1 && endPos == name.length - 1) {
+        let arrayLengthStr = name.slice(startPos + 1, endPos);
+        let arrayLength = parseInt(arrayLengthStr);
+
+        if (!isNaN(arrayLength) && arrayLength > 0) {
+            return arrayLength;
+        }
+    }
+    return 0;
+}
+
+function getComputeCode(glslVersion: string, defineStrs: string, uniformStr: string, computeCode: string) {
+    return `${glslVersion}
+
+layout(std140, column_major) uniform;
+layout(std430, column_major) buffer;
+
+${defineStrs}
+
+${uniformStr}
+
+${computeCode}
+`
 }
 
 const mainFuncRegex = /\bvoid\s+main\s*\(\s*\)/;
 function renameMainFunction(source: string, newName: string) {
     const newCode = source.replace(mainFuncRegex, `void ${newName}()`);
     return newCode;
+}
+
+
+const ssboRegexCompat =
+    /((?:layout\s*\([^)]*\)\s*)*)\s*((?:(?:readonly|writeonly|coherent|volatile|restrict)\s+)*)buffer\s+([A-Za-z_]\w*)\s*\{([\s\S]*?)\}\s*([A-Za-z_]\w*)?\s*;/g;
+function ssboStrings(ssboBindingMap: Map<string, { set: number, binding: number }>, code: string) {
+    code = code.replace(ssboRegexCompat, (match, layoutStr, readonlyStr, blockName, body, instanceName) => {
+        let bindingInfo = ssboBindingMap.get(blockName);
+        if (bindingInfo) {
+            let newLayoutStr = `layout(std430, set = ${bindingInfo.set}, binding = ${bindingInfo.binding}) `;
+            // writeonly 转换为 readwrite
+            if (readonlyStr.startsWith("writeonly")) {
+                readonlyStr = " ";
+            }
+            return `${newLayoutStr}${readonlyStr}buffer ${blockName} {${body}} ${instanceName || ""};\n`
+        }
+        else {
+            return "";
+        }
+    });
+
+    return code;
 }
