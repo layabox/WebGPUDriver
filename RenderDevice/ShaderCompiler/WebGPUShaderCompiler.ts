@@ -3,6 +3,9 @@ declare const ShaderCompiler: () => Promise<any>;
 declare const wasm_bindgen: () => Promise<any>;
 
 export interface GlslangCompiler {
+
+    getVersion(): string;
+
     glsl450_to_spirv(glslSource: string, stage: "vertex" | "fragment" | "compute"): {
         spirv: Uint32Array,
         info_log: string,

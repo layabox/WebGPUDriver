@@ -100,6 +100,7 @@ export class BatchCullPass {
     //get cull Info
     private _getCullInfoCommandBuffer: ComputeCommandBuffer;
     private _getCullResoultShader: ComputeShader;
+    private _clearCullResShader: ComputeShader;
     private _getResoultShaderData: ShaderData;
 
     //config
@@ -121,6 +122,7 @@ export class BatchCullPass {
     constructor() {
         this._computeShader = WebGPUMeshBathShaderInit.cullComputeShader;
         this._getCullResoultShader = WebGPUMeshBathShaderInit.getCullResoultComputeShader;
+        this._clearCullResShader = WebGPUMeshBathShaderInit.clearCullResourceShader;
         this._configStructDataOffset();
         this._createBufferAndData();
         this._initComputeShader();
@@ -204,9 +206,9 @@ export class BatchCullPass {
         this.deviceBuffer_CullResourse = LayaGL.renderDeviceFactory.createDeviceBuffer(EDeviceBufferUsage.STORAGE | EDeviceBufferUsage.COPY_DST) as WebGPUDeviceBuffer;
         this.deviceBuffer_CullResourse.setDataLength(this._maxRenderNodeCount * 4);
 
-        this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("cullInfoDatas"), this.deviceBuffer_CullInfos);
-        this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("instanceDatas"), this.deviceBuffer_InstanceData);
-        this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("cullResourt"), this.deviceBuffer_CullResourse);
+        this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("CullInfoDatas"), this.deviceBuffer_CullInfos);
+        this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("InstanceDatasBuffer"), this.deviceBuffer_InstanceData);
+        this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("CullResourtBuffer"), this.deviceBuffer_CullResourse);
 
         this._deviceBufferChange = Stat.loopCount;
     }
@@ -230,8 +232,8 @@ export class BatchCullPass {
         this.batchPosBuffer = new Uint32Array(this._maxBatchCount);
         this.batchPosBuffer.set(oldBuffer, 0);
 
-        this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("indirectArgs"), this.deviceBuffer_IndirectDrawBuffer);
-        this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("batchPosBuffer"), this.deviceBuffer_batchPosBuffer);
+        this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("IndirectArgsBuffer"), this.deviceBuffer_IndirectDrawBuffer);
+        this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("BatchPosBuffer"), this.deviceBuffer_batchPosBuffer);
 
         this._deviceBufferChange = Stat.loopCount;
         this._IndirectDrawBufferChange = Stat.loopCount;
@@ -261,9 +263,9 @@ export class BatchCullPass {
         this.buffer_renderElementsInfo = new Uint32Array(this._maxRenderElementCount * 2);//element vec2 Array (x:RenderNodeIdnex,yOneBatchStart)
         this.buffer_renderElementsInfo.set(oldBuffer, 0);
 
-        this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("worldinsDatas"), this.deviceBuffer_worldInstance);
-        this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("lightmapOffsetDatas"), this.deviceBuffer_LightmapScaleOffset);
-        this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("elementsInfoBuffer"), this.deviceBuffer_renderElementsInfo);
+        this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("WorldInsDatasBuffer"), this.deviceBuffer_worldInstance);
+        this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("LightmapOffsetDatasBuffer"), this.deviceBuffer_LightmapScaleOffset);
+        this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("ElementsInfoBuffer"), this.deviceBuffer_renderElementsInfo);
 
         this._deviceBufferChange = Stat.loopCount;
     }
@@ -290,14 +292,14 @@ export class BatchCullPass {
     }
 
     private _setDeviceBuffer() {
-        this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("cullInfoDatas"), this.deviceBuffer_CullInfos);
-        this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("instanceDatas"), this.deviceBuffer_InstanceData);
-        this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("cullResourt"), this.deviceBuffer_CullResourse);
-        this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("indirectArgs"), this.deviceBuffer_IndirectDrawBuffer);
-        this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("batchPosBuffer"), this.deviceBuffer_batchPosBuffer);
-        this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("worldinsDatas"), this.deviceBuffer_worldInstance);
-        this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("lightmapOffsetDatas"), this.deviceBuffer_LightmapScaleOffset);
-        this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("elementsInfoBuffer"), this.deviceBuffer_renderElementsInfo);
+        this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("CullInfoDatas"), this.deviceBuffer_CullInfos);
+        this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("InstanceDatasBuffer"), this.deviceBuffer_InstanceData);
+        this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("CullResourtBuffer"), this.deviceBuffer_CullResourse);
+        this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("IndirectArgsBuffer"), this.deviceBuffer_IndirectDrawBuffer);
+        this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("BatchPosBuffer"), this.deviceBuffer_batchPosBuffer);
+        this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("WorldInsDatasBuffer"), this.deviceBuffer_worldInstance);
+        this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("LightmapOffsetDatasBuffer"), this.deviceBuffer_LightmapScaleOffset);
+        this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("ElementsInfoBuffer"), this.deviceBuffer_renderElementsInfo);
     }
 
 
@@ -541,7 +543,7 @@ export class BatchCullPass {
         this._getResoultShaderData.setBuffer(Shader3D.propertyNameToID("u_getResultParamsArray"), this._getResultParamsArray as any);
         this._dispartchParams.set(Math.ceil(this.oneBatchMarks.elements.length / BatchCullPass.CULLING_WORKGROUP_SIZE), 1, 1);
         if (this._dispartchParams.x > 0) {
-            this._getCullInfoCommandBuffer.addDispatchCommand(this._getCullResoultShader, "clearComputeMain", this._shaderDefine, this._getResoultShaderList, this._dispartchParams);
+            this._getCullInfoCommandBuffer.addDispatchCommand(this._clearCullResShader, "clearComputeMain", this._shaderDefine, this._getResoultShaderList, this._dispartchParams);
         }
         this._dispartchParams.set(Math.ceil(this._cullElementCount / BatchCullPass.CULLING_WORKGROUP_SIZE), 1, 1);
         if (this._dispartchParams.x > 0) {

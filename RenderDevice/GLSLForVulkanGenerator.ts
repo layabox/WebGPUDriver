@@ -377,8 +377,11 @@ ${fragmentCode}
                                 break;
                             }
                         case WebGPUBindingInfoType.buffer: {
-                            let uniformMap = (LayaGL.renderDeviceFactory.createGlobalUniformMap(uniform.name) as WebGPUCommandUniformMap)._idata;
-                            res = `${res}${uniformMapString(uniformMap, uniform.name, uniform.set, binding++, true, new Map()).code}\n`;
+                            let commandMap = (LayaGL.renderDeviceFactory.createGlobalUniformMap(uniform.name) as WebGPUCommandUniformMap)
+                            if (commandMap._hasUniformBuffer) {
+                                let uniformMap = commandMap._idata;
+                                res = `${res}${uniformMapString(uniformMap, uniform.name, uniform.set, binding++, true, new Map()).code}\n`;
+                            }
                             break;
                         }
                         case WebGPUBindingInfoType.texture: {

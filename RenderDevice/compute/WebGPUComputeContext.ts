@@ -298,7 +298,7 @@ export class WebGPUComputeContext implements IComputeContext {
                     this._bindGroup(shader, dispatchInfo.shaderData as WebGPUShaderData[]);
 
                     if (this._cacheShader != shader) {
-                        let pipeline = WebGPURenderEngine._instance.pipelineCache.getComputePipeline(this.bindGroupMap, shader, dispatchInfo.Kernel);
+                        let pipeline = WebGPURenderEngine._instance.pipelineCache.getComputePipeline(this.bindGroupMap, shader, "main");
                         this._computeEncoder.setPipeline(pipeline);
                     }
 
