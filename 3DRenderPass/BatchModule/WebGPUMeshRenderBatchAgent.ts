@@ -359,6 +359,7 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
             case propertyChangeFlag.transform:
             case propertyChangeFlag.lightmapData:
             case propertyChangeFlag.RenderCustomData:
+            case propertyChangeFlag.VisibalRange:
                 //更新数据
                 if ((baseRenerNode.customData as renderNodeCustomData).hasBatch) {
                     this._changeInstanceData.add(baseRenerNode);
@@ -470,7 +471,7 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
             this._cullpassRun(context);
         }
         let moduleBatchQueue: WebGPUBatchQueue;
-        let cullInfo; 
+        let cullInfo;
         //先处理CPU Cull
         switch (cullMode) {
             case BatchCullMode.Camera:

@@ -217,9 +217,13 @@ export class WebGPUBatch_CullDataSet {
         WebGPUBatch_CullDataSet.fillPlaneCullData(planes[3], index + 12, data);
         WebGPUBatch_CullDataSet.fillPlaneCullData(planes[4], index + 16, data);
         WebGPUBatch_CullDataSet.fillPlaneCullData(planes[5], index + 20, data);
+        let cameraPos = cullInfo.cameraPosition;
+        data[index + 24] = cameraPos.x;
+        data[index + 25] = cameraPos.y;
+        data[index + 26] = cameraPos.z;
 
         dataUint32[index + 28] = 1;//need Cull
-        dataUint32[index + 29] = 0;//need Range
+        dataUint32[index + 29] = 1;//need Range
         dataUint32[index + 30] = 1;//1 is shadow /0 need cullMask
         dataUint32[index + 31] = 0;
     }
@@ -264,24 +268,26 @@ export class WebGPUBatch_CullDataSet {
             let customData = render.customData as renderNodeCustomData;
             // if (canPass && customData.needCull(updateMask)) {
             if (render._needRender(boundFrustum)) {
-                render.distanceForSort = Vector3.distanceSquared(render.bounds._imp.getCenter(), cameraCullInfo.position);
-                render._renderUpdatePre(context);
-                if (render.renderNodeType == BaseRenderType.SkinnedMeshRender) {
-                    cullOutResoult.forwardNeedUpdateNode.add(render);
-                }
-                let element: WebGPURenderElement3D;
-                const elements = render.renderelements as WebGPURenderElement3D[];
-                let recoards = (render.customData as renderNodeCustomData).batchRecoards;
-                for (let j = 0, len = elements.length; j < len; j++) {
-                    element = elements[j];
-                    let recoard = recoards[j];
-                    if (recoard.canBatch && recoard.batchMark.canBatch) {
-                        recoard.batchMark.cullUpdateMark = updateMask;
-                        // continue;
+                let distance = render.distanceForSort = Vector3.distanceSquared(render.bounds._imp.getCenter(), cameraCullInfo.position);
+                if (render.visibalRangeBit == 0 || (distance > render.visibalMin && distance < render.visibalMax)) {
+                    render._renderUpdatePre(context);
+                    if (render.renderNodeType == BaseRenderType.SkinnedMeshRender) {
+                        cullOutResoult.forwardNeedUpdateNode.add(render);
                     }
-                    if (element.materialRenderQueue > 2500)
-                        transparent.add(element);
-                    else opaqueList.add(element);
+                    let element: WebGPURenderElement3D;
+                    const elements = render.renderelements as WebGPURenderElement3D[];
+                    let recoards = (render.customData as renderNodeCustomData).batchRecoards;
+                    for (let j = 0, len = elements.length; j < len; j++) {
+                        element = elements[j];
+                        let recoard = recoards[j];
+                        if (recoard.canBatch && recoard.batchMark.canBatch) {
+                            recoard.batchMark.cullUpdateMark = updateMask;
+                            // continue;
+                        }
+                        if (element.materialRenderQueue > 2500)
+                            transparent.add(element);
+                        else opaqueList.add(element);
+                    }
                 }
             }
             // }
@@ -330,23 +336,25 @@ export class WebGPUBatch_CullDataSet {
             customData.cullMask = updateMask;
             if (render.shadowCullPass()) {
                 if (FrustumCulling.cullingRenderBounds(render.bounds, shadowCullInfo)) {
-                    render.distanceForSort = Vector3.distanceSquared(render.bounds._imp.getCenter(), shadowCullInfo.position); //TODO:合并计算浪费,或者合并后取平均值
-                    render._renderUpdatePre(context);
-                    if (render.renderNodeType == BaseRenderType.SkinnedMeshRender) {
-                        cullOutResoult.forwardNeedUpdateNode.add(render);
-                    }
-                    let element: WebGPURenderElement3D;
-                    const elements = render.renderelements as WebGPURenderElement3D[];
-                    let recoards = (render.customData as renderNodeCustomData).batchRecoards;
-                    for (let j = 0, len = elements.length; j < len; j++) {
-                        element = elements[j];
-                        let recoard = recoards[j];
-                        if (recoard.canBatch && recoard.batchMark.canBatch) {
-                            recoard.batchMark.cullUpdateMark = updateMask;
-                            continue;
+                    let distance = render.distanceForSort = Vector3.distanceSquared(render.bounds._imp.getCenter(), shadowCullInfo.cameraPosition);
+                    if (render.visibalRangeBit == 0 || (distance > render.visibalMin && distance < render.visibalMax)) {
+                        render._renderUpdatePre(context);
+                        if (render.renderNodeType == BaseRenderType.SkinnedMeshRender) {
+                            cullOutResoult.forwardNeedUpdateNode.add(render);
                         }
-                        if (element.materialRenderQueue < 2500)
-                            opaqueList.add(element);
+                        let element: WebGPURenderElement3D;
+                        const elements = render.renderelements as WebGPURenderElement3D[];
+                        let recoards = (render.customData as renderNodeCustomData).batchRecoards;
+                        for (let j = 0, len = elements.length; j < len; j++) {
+                            element = elements[j];
+                            let recoard = recoards[j];
+                            if (recoard.canBatch && recoard.batchMark.canBatch) {
+                                recoard.batchMark.cullUpdateMark = updateMask;
+                                continue;
+                            }
+                            if (element.materialRenderQueue < 2500)
+                                opaqueList.add(element);
+                        }
                     }
                 }
             }
@@ -529,25 +537,26 @@ export class WebGPUBatch_CullDataSet {
         for (let i = 0; i < count; i++) {
             const render = list.elements[i];
             if (render.shadowCullPass()) {
-                render.distanceForSort = Vector3.distanceSquared(render.bounds._imp.getCenter(), cameraCullInfo.position);
-                if (render._needRender(boundFrustum)) {
-
-                    render._renderUpdatePre(context);
-                    if (render.renderNodeType == BaseRenderType.SkinnedMeshRender) {
-                        cullOutResoult.forwardNeedUpdateNode.add(render);
-                    }
-
-                    let element: WebGPURenderElement3D;
-                    const elements = render.renderelements as WebGPURenderElement3D[];
-                    let recoards = (render.customData as renderNodeCustomData).batchRecoards;
-                    for (let j = 0, len = elements.length; j < len; j++) {
-                        element = elements[j];
-                        let recoard = recoards[j];
-                        if (recoard.canBatch && recoard.batchMark.canBatch) {
-                            continue;
+                let distance = render.distanceForSort = Vector3.distanceSquared(render.bounds._imp.getCenter(), cameraCullInfo.position);
+                if (render.visibalRangeBit == 0 || (distance > render.visibalMin && distance < render.visibalMax)) {
+                    if (render._needRender(boundFrustum)) {
+                        render._renderUpdatePre(context);
+                        if (render.renderNodeType == BaseRenderType.SkinnedMeshRender) {
+                            cullOutResoult.forwardNeedUpdateNode.add(render);
                         }
-                        if (element.materialRenderQueue < 2500)
-                            opaqueList.add(element);
+
+                        let element: WebGPURenderElement3D;
+                        const elements = render.renderelements as WebGPURenderElement3D[];
+                        let recoards = (render.customData as renderNodeCustomData).batchRecoards;
+                        for (let j = 0, len = elements.length; j < len; j++) {
+                            element = elements[j];
+                            let recoard = recoards[j];
+                            if (recoard.canBatch && recoard.batchMark.canBatch) {
+                                continue;
+                            }
+                            if (element.materialRenderQueue < 2500)
+                                opaqueList.add(element);
+                        }
                     }
                 }
             }

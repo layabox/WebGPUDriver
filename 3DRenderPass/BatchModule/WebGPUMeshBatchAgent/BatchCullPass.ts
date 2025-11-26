@@ -341,8 +341,17 @@ export class BatchCullPass {
         if (this.renderNodes.elements.length > this._maxRenderNodeCount) {
             this._extendRenderNodeBuffer(this.renderNodes.elements.length);
         }
+        let visibalMin: number;
+        let visibalMax: number;
         for (var i = 0, n = nodes.length; i < n; i++) {
             node = elements[i];
+            if (node.visibalRangeBit != 0) {
+                visibalMin = node.visibalMin;
+                visibalMax = node.visibalMax;
+            } else {
+                visibalMin = 0;
+                visibalMax = 2000;
+            }
             nodeData = node.customData;
             let cullPassIndex = nodeData.cullPassIndex;
             min = min < cullPassIndex ? min : cullPassIndex;
@@ -354,11 +363,11 @@ export class BatchCullPass {
             this.buffer_CullNodes[cullDataIndex] = boundMin.x;
             this.buffer_CullNodes[cullDataIndex + 1] = boundMin.y;
             this.buffer_CullNodes[cullDataIndex + 2] = boundMin.z;
-            this.buffer_CullNodes[cullDataIndex + 3] = 0;//TODO
+            this.buffer_CullNodes[cullDataIndex + 3] = visibalMin;
             this.buffer_CullNodes[cullDataIndex + 4] = boundMax.x;
             this.buffer_CullNodes[cullDataIndex + 5] = boundMax.y;
             this.buffer_CullNodes[cullDataIndex + 6] = boundMax.z;
-            this.buffer_CullNodes[cullDataIndex + 7] = 1000;//TODO
+            this.buffer_CullNodes[cullDataIndex + 7] = visibalMax;
             this.buffer_CullNodes_uint32[cullDataIndex + 8] = node.layer;
             this.buffer_CullNodes_uint32[cullDataIndex + 9] = node.castShadow ? 1 : 0;
 
