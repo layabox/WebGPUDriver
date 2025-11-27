@@ -94,14 +94,19 @@ float distance_point_to_aabb(vec3 point, vec3 aabb_min, vec3 aabb_max)
     return length(diff);
 }
 
+float keepThreeDecimals(float value) {
+    return floor(value);
+}
+
 bool isRangeVisible(insCullData aabb, oneCull culldata)
 {
-    if (culldata.otherData.z > 0u || culldata.otherData.y < 1u) {
+    if (culldata.otherData.y < 1u) {
         // shadow 不判断range  不需要判断Range的时候不用判断Range LOD
         return true;
     }
-    float distance = distance_point_to_aabb(culldata.cullPos.xyz, aabb.min.xyz, aabb.max.xyz);
-    return distance >= aabb.min.w && distance <= aabb.max.w;
+    float distance =keepThreeDecimals(distance_point_to_aabb(culldata.cullPos.xyz, aabb.min.xyz, aabb.max.xyz)) ;
+    distance = distance*distance;
+    return true;
 }
 
 bool isAABBVisible(insCullData aabb, oneCull cullData)

@@ -427,27 +427,30 @@ export class WebGPUBatch_CullDataSet {
                         continue;
                     else
                         owner.customData.cullMask = cullMask;
-                    if (owner._needRender(boundFrustum)) {
-                        batch.cullUpdateMark = cullMask;
-                        const elements = owner.renderelements as WebGPURenderElement3D[];
-                        if (elements.length > 1) {
-                            let recoards = (owner.customData as renderNodeCustomData).batchRecoards;
-                            for (let j = 0, len = elements.length; j < len; j++) {
-                                let recoard = recoards[j];
-                                if (recoard.canBatch && recoard.batchMark.canBatch) {
-                                    recoard.batchMark.cullUpdateMark = cullMask;
+                    let distance = owner.distanceForSort = Vector3.distanceSquared(owner.bounds._imp.getCenter(), cullInfo.position);
+                    if (owner.visibalRangeBit == 0 || (distance > owner.visibalMin && distance < owner.visibalMax)) {
+                        if (owner._needRender(boundFrustum)) {
+                            batch.cullUpdateMark = cullMask;
+                            const elements = owner.renderelements as WebGPURenderElement3D[];
+                            if (elements.length > 1) {
+                                let recoards = (owner.customData as renderNodeCustomData).batchRecoards;
+                                for (let j = 0, len = elements.length; j < len; j++) {
+                                    let recoard = recoards[j];
+                                    if (recoard.canBatch && recoard.batchMark.canBatch) {
+                                        recoard.batchMark.cullUpdateMark = cullMask;
+                                    }
                                 }
                             }
-                        }
-                        //放到第一位,下次一次命中的概率很高
+                            //放到第一位,下次一次命中的概率很高
 
-                        if (batch.cullAdditionalInfo.preCameraCullNode) {
-                            batch.owner._cacheCameraPreCullList.remove(batch.cullAdditionalInfo.preCameraCullNode);
-                        }
-                        batch.cullAdditionalInfo.preCameraCullNode = cullElement[i].owner;
-                        batch.owner._cacheCameraPreCullList.add(cullElement[i].owner)
+                            if (batch.cullAdditionalInfo.preCameraCullNode) {
+                                batch.owner._cacheCameraPreCullList.remove(batch.cullAdditionalInfo.preCameraCullNode);
+                            }
+                            batch.cullAdditionalInfo.preCameraCullNode = cullElement[i].owner;
+                            batch.owner._cacheCameraPreCullList.add(cullElement[i].owner)
 
-                        return true;
+                            return true;
+                        }
                     }
                 }
                 break;
@@ -460,27 +463,30 @@ export class WebGPUBatch_CullDataSet {
                         continue;
                     else
                         owner.customData.cullMask = cullMask;
-                    if (FrustumCulling.cullingRenderBounds(owner.bounds, dirCullInfo)) {
-                        batch.cullUpdateMark = cullMask;
-                        const elements = owner.renderelements as WebGPURenderElement3D[];
-                        if (elements.length > 1) {
-                            let recoards = (owner.customData as renderNodeCustomData).batchRecoards;
-                            for (let j = 0, len = elements.length; j < len; j++) {
-                                let recoard = recoards[j];
-                                if (recoard.canBatch && recoard.batchMark.canBatch) {
-                                    recoard.batchMark.cullUpdateMark = cullMask;
+                    let distance = owner.distanceForSort = Vector3.distanceSquared(owner.bounds._imp.getCenter(), dirCullInfo.cameraPosition);
+                    if (owner.visibalRangeBit == 0 || (distance > owner.visibalMin && distance < owner.visibalMax)) {
+                        if (FrustumCulling.cullingRenderBounds(owner.bounds, dirCullInfo)) {
+                            batch.cullUpdateMark = cullMask;
+                            const elements = owner.renderelements as WebGPURenderElement3D[];
+                            if (elements.length > 1) {
+                                let recoards = (owner.customData as renderNodeCustomData).batchRecoards;
+                                for (let j = 0, len = elements.length; j < len; j++) {
+                                    let recoard = recoards[j];
+                                    if (recoard.canBatch && recoard.batchMark.canBatch) {
+                                        recoard.batchMark.cullUpdateMark = cullMask;
+                                    }
                                 }
                             }
-                        }
-                        //放到第二位 下次命中的概率很高
+                            //放到第二位 下次命中的概率很高
 
-                        if (batch.cullAdditionalInfo.preDirCullNode) {
-                            batch.owner._cacheDirPreCullList.remove(batch.cullAdditionalInfo.preDirCullNode);
-                        }
-                        batch.cullAdditionalInfo.preDirCullNode = cullElement[i].owner;
-                        batch.owner._cacheDirPreCullList.add(cullElement[i].owner)
+                            if (batch.cullAdditionalInfo.preDirCullNode) {
+                                batch.owner._cacheDirPreCullList.remove(batch.cullAdditionalInfo.preDirCullNode);
+                            }
+                            batch.cullAdditionalInfo.preDirCullNode = cullElement[i].owner;
+                            batch.owner._cacheDirPreCullList.add(cullElement[i].owner)
 
-                        return true;
+                            return true;
+                        }
                     }
                 }
                 break;

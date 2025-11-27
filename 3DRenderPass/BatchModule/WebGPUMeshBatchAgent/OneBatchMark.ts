@@ -153,11 +153,7 @@ export class OneBatchMark {
             else
                 return false
         } else {
-            if (((1 << this.renderLayer) & (cullData as CameraCullInfo).cullingMask) != 0) {
-                this._changeFlag();
-                return true;//需要合并Bounds
-            } else
-                return false;
+            return true;
         }
     }
 
