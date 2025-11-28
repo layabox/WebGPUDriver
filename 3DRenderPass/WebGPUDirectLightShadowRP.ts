@@ -223,7 +223,13 @@ export class WebGPUDirectLightShadowRP {
                 context.setScissor(Vector4.TEMP);
             }
 
-            this._renderQueue.renderQueue(context);
+            if (this._renderQueue.elements.length > 0) {
+                this._renderQueue.renderQueue(context);
+            }
+            else {
+                context.clearRenderTarget();
+            }
+
             LayaGL.statAgent.recordCTData(StatElement.CT_ShadowDrawCall, this._renderQueue.elements.length);
             this._applyCasterPassCommandBuffer(context);
 

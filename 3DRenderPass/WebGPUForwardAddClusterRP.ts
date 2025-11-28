@@ -31,17 +31,21 @@ export class WebGPUForwardAddClusterRP extends ForwardAddClusterRP {
         RenderPassUtil.renderCmd(this.beforeForwardCmds, context);
         RenderPassUtil.recoverRenderContext3D(context, this.destTarget);
 
-
         context.setClearData(this.clearFlag, this.clearColor, 1, 0);
         this._opaqueList.renderQueue(context);
 
         RenderPassUtil.renderCmd(this.beforeSkyboxCmds, context);
         RenderPassUtil.recoverRenderContext3D(context, this.destTarget);
 
-        if (this.skyRenderNode) {
+        let skyClear = this.skyRenderNode && this.skyRenderNode.renderelements[0].subShader;
+
+        if (skyClear) {
             const skyRenderElement = this.skyRenderNode.renderelements[0] as IRenderElement3D;
-            if (skyRenderElement.subShader) {
-                context.drawRenderElementOne(skyRenderElement);
+            context.drawRenderElementOne(skyRenderElement);
+        }
+        else {
+            if (this._opaqueList.elements.length == 0) {
+                context.clearRenderTarget();
             }
         }
 
