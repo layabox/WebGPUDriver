@@ -595,8 +595,8 @@ export class WebGPUShaderData extends ShaderData {
      */
     setColor(index: number, value: Color) {
         if (!value) return;
-        if (this._data[index]) {
-            let gammaColor = this._gammaColorMap.get(index);
+        let gammaColor = this._gammaColorMap.get(index);
+        if (this._data[index] && gammaColor) {
             if (gammaColor.equal(value)) return;
             value.cloneTo(gammaColor);
             let linearColor = this._data[index];
