@@ -350,7 +350,7 @@ export class BatchCullPass {
                 visibalMax = node.visibalMax;
             } else {
                 visibalMin = 0;
-                visibalMax = 2000;
+                visibalMax = 4000000;
             }
             nodeData = node.customData;
             let cullPassIndex = nodeData.cullPassIndex;

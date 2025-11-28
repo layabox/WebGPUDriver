@@ -82,19 +82,16 @@ bool isAABBInFrontOfPlane(insCullData aabb, vec4 plane)
     return distanceToCenter > -projectionRadius;
 }
 
-// 计算点到AABB的最近距离
+// 计算点到AABB中心的距离平方
 float distance_point_to_aabb(vec3 point, vec3 aabb_min, vec3 aabb_max)
 {
-    // 计算点到AABB表面的最近点
-    vec3 closest_point = clamp(point, aabb_min, aabb_max);
+    vec3 dif = point - (aabb_min + aabb_max) * 0.5;
 
-    // 如果点在AABB内部,返回0
-    // 否则返回点到AABB表面的距离
-    vec3 diff = point - closest_point;
-    return length(diff);
+    return dot(dif, dif);
 }
 
-float keepThreeDecimals(float value) {
+float keepThreeDecimals(float value)
+{
     return floor(value);
 }
 
@@ -104,9 +101,8 @@ bool isRangeVisible(insCullData aabb, oneCull culldata)
         // shadow 不判断range  不需要判断Range的时候不用判断Range LOD
         return true;
     }
-    float distance =keepThreeDecimals(distance_point_to_aabb(culldata.cullPos.xyz, aabb.min.xyz, aabb.max.xyz)) ;
-    distance = distance*distance;
-    return true;
+    float dis = (distance_point_to_aabb(culldata.cullPos.xyz, aabb.min.xyz, aabb.max.xyz));
+    return dis >= aabb.min.w && dis <= aabb.max.w;
 }
 
 bool isAABBVisible(insCullData aabb, oneCull cullData)
