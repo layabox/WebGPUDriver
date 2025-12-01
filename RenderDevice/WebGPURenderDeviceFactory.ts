@@ -7,7 +7,7 @@ import { ShaderPass } from "../../../RenderEngine/RenderShader/ShaderPass";
 import { LayaGL } from "../../../layagl/LayaGL";
 import { HTMLCanvas } from "../../../resource/HTMLCanvas";
 import { Resource } from "../../../resource/Resource";
-import { ShaderProcessInfo, ShaderCompileDefineBase } from "../../../webgl/utils/ShaderCompileDefineBase";
+import { ShaderProcessInfo } from "../../../webgl/utils/ShaderCompileDefineBase";
 import { ComputeShaderProcessInfo } from "../../DriverDesign/RenderDevice/ComputeShader/IComputeShader";
 import { IBufferState } from "../../DriverDesign/RenderDevice/IBufferState";
 import { IIndexBuffer } from "../../DriverDesign/RenderDevice/IIndexBuffer";
@@ -85,7 +85,6 @@ export class OneDrawCacheInfo {
     pipeline: GPURenderPipeline;
     shaderChange: boolean;
     pipeLineCacheFlag: Vector2 = new Vector2(-1, -1);//和global的BindGroup引起的pipeline的更新Flag做对比
-    defineCacheFlag: Vector2 = new Vector2(-1, -1);//define的改动cache数据
 
     nodeBindGroup: WebGPUBindGroup;
     renderNodeBindGroupCacheFlag: Vector2 = new Vector2(-1, -1);
@@ -132,7 +131,7 @@ export class WebGPURenderDeviceFactory implements IRenderDeviceFactory {
         gpuConfig.alphaMode = "opaque";
         gpuConfig.colorSpace = "srgb"; //TODO 这里感觉会出问题
         Config.useTextureArray = true;
-        TextRenderConfig.premultiplyAlpha = true;
+        // TextRenderConfig.premultiplyAlpha = true;
         switch (Config.powerPreference) {
             case "default":
                 gpuConfig.powerPreference = "high-performance";

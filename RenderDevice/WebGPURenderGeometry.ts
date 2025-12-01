@@ -1,7 +1,6 @@
 import { threadId } from "worker_threads";
 import { LayaGL } from "../../../layagl/LayaGL";
 import { StatElement } from "../../../layagl/StatisticsContext";
-import { Vector2 } from "../../../maths/Vector2";
 import { DrawType } from "../../../RenderEngine/RenderEnum/DrawType";
 import { IndexFormat } from "../../../RenderEngine/RenderEnum/IndexFormat";
 import { MeshTopology } from "../../../RenderEngine/RenderEnum/RenderPologyMode";
@@ -9,7 +8,7 @@ import { FastSinglelist, SingletonList } from "../../../utils/SingletonList";
 import { IRenderGeometryElement } from "../../DriverDesign/RenderDevice/IRenderGeometryElement";
 import { WebGPUDeviceBuffer } from "./compute/WebGPUStorageBuffer";
 import { WebGPUBufferState } from "./WebGPUBufferState";
-import { IGPURenderEncoder, WebGPURenderCommandEncoder } from "./WebGPURenderCommandEncoder";
+import { WebGPURenderCommandEncoder } from "./WebGPURenderCommandEncoder";
 import { WebGPURenderBundle } from "./WebGPUBundle/WebGPURenderBundle";
 
 export enum WebGPUPrimitiveTopology {
@@ -56,7 +55,7 @@ export class WebGPURenderGeometry implements IRenderGeometryElement {
     _bufferState: WebGPUBufferState;
 
     /**@internal WebGPUDrawArrayInfo array  1 start 2 count*/
-    _drawArrayInfo: SingletonList<number>;
+    _drawArrayInfo: FastSinglelist<number>;
 
     /**@internal  WebGPUDrawElementInfo array 1 elementStart 2 elementStart 2 elementCount*/
     _drawElementInfo: FastSinglelist<number>;
@@ -74,10 +73,12 @@ export class WebGPURenderGeometry implements IRenderGeometryElement {
             case DrawType.DrawArray:
             case DrawType.DrawArrayInstance:
                 (!this._drawArrayInfo) && (this._drawArrayInfo = new FastSinglelist());
+                this.drawParams = this._drawArrayInfo;
                 break;
             case DrawType.DrawElement:
             case DrawType.DrawElementInstance:
                 (!this._drawElementInfo) && (this._drawElementInfo = new FastSinglelist());
+                this.drawParams = this._drawElementInfo;
                 break;
         }
     }
@@ -95,7 +96,7 @@ export class WebGPURenderGeometry implements IRenderGeometryElement {
     //缓存ID
     private stateCacheID: number;
     private _cacheBufferStateID: number;//防止bufferState改动后，geometrycacheID错误
-
+    drawParams: FastSinglelist<number>;
     isNeedReCreateCacheInfo() {
         return !(this.bufferState.stateCacheID == this._cacheBufferStateID);
     }
