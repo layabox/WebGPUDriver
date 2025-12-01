@@ -125,7 +125,7 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
     //改变了renderelement的BatchMark
     protected _changeElementBatchMark: SingletonList<WebGPUBaseRenderNode> = new SingletonList();
     //改变了instance的数据
-    protected _changeInstanceData: SingletonList<WebGPUBaseRenderNode> = new SingletonList();
+    protected _changeInstanceData: FastSinglelist<WebGPUBaseRenderNode> = new SingletonList();
 
     private _updateMark = 0;
 

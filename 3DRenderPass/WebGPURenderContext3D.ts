@@ -500,7 +500,6 @@ export class WebGPURenderContext3D implements IRenderContext3D {
      * @param node 
      */
     drawRenderElementOne(node: WebGPURenderElement3D): number {
-
         this._setScreenRT();
         this._prepareContext();
         node._preUpdatePre(this);
