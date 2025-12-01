@@ -350,7 +350,7 @@ export class BatchCullPass {
                 visibalMax = node.visibalMax;
             } else {
                 visibalMin = 0;
-                visibalMax = 2000;
+                visibalMax = 4000000;
             }
             nodeData = node.customData;
             let cullPassIndex = nodeData.cullPassIndex;
@@ -594,7 +594,7 @@ export class BatchCullPass {
         this._dispartchParams.set(Math.ceil(this.oneBatchMarks.elements.length / BatchCullPass.CULLING_WORKGROUP_SIZE), 1, 1);
 
         if (this._dispartchParams.x > 0) {
-            this._getCullInfoCommandBuffer.addDispatchCommand(this._getCullResoultShader, this._shaderDefine, this._getResoultShaderList, this._dispartchParams);
+            this._getCullInfoCommandBuffer.addDispatchCommand(this._clearCullResShader, this._shaderDefine, this._getResoultShaderList, this._dispartchParams);
         }
 
         this._dispartchParams.set(Math.ceil(this._cullElementCount / BatchCullPass.CULLING_WORKGROUP_SIZE), 1, 1);
