@@ -78,7 +78,6 @@ export class WebGPUSubUniformBuffer extends WebGPUUniformBufferBase implements I
     notifyGPUBufferChange(info?: string): void {
 
         this.offset = this.bufferBlock.offset;
-        this.needUpload = true;
 
         this.descriptor.uniforms.forEach(uniform => {
 
@@ -87,7 +86,10 @@ export class WebGPUSubUniformBuffer extends WebGPUUniformBufferBase implements I
 
             uniform.view = new uniform.dataView(this.bufferBlock.cluster.data, offset, size);
         });
+
         this.needUpload = true;
+        this.bufferBlock.needUpload();
+
         if (info) {
             this._reSetBindGroupEntry();
             if (this._owner) {

@@ -1,11 +1,9 @@
 import { LayaGL } from "../../../layagl/LayaGL";
 import { Vector2 } from "../../../maths/Vector2";
-import { IRenderContext3D } from "../../DriverDesign/3DRenderPass/I3DRenderPass";
 import { WebBaseRenderNode } from "../../RenderModuleData/WebModuleData/3D/WebBaseRenderNode";
 import { WebGPUCommandUniformMap } from "../RenderDevice/WebGPUCommandUniformMap";
 import { WebGPUShaderData } from "../RenderDevice/WebGPUShaderData";
 import { WebGPUUniformBufferBase } from "../RenderDevice/WebGPUUniform/WebGPUUniformBufferBase";
-import { WebGPURenderElement3D } from "./WebGPURenderElement3D";
 
 export class WebGPUBaseRenderNode extends WebBaseRenderNode {
     //bindGroup的改动值
@@ -17,9 +15,6 @@ export class WebGPUBaseRenderNode extends WebBaseRenderNode {
 
     spriteUBOs: WebGPUUniformBufferBase[] = [];
     spriteUBO0: WebGPUUniformBufferBase;
-
-    additionalUBOs: WebGPUUniformBufferBase[] = [];
-    additionalUBO0: WebGPUUniformBufferBase;
 
     declare protected _shaderData: WebGPUShaderData;
     declare protected _additionShaderData: Map<string, WebGPUShaderData>;
@@ -62,24 +57,13 @@ export class WebGPUBaseRenderNode extends WebBaseRenderNode {
         this._additionShaderData = value;
         if (value && value.size > 0) {
             this._additionShaderDataKeys = Array.from(this._additionShaderData.keys());
-            this.additionalUBOs.length = 0;
             for (var [key, shaderdate] of value) {
-                let unifomrMap = <WebGPUCommandUniformMap>LayaGL.renderDeviceFactory.createGlobalUniformMap(key);
-                let uniformBuffer = shaderdate.createSubUniformBuffer(key, key, unifomrMap._idata);
-                uniformBuffer && this.additionalUBOs.push(uniformBuffer);
-                shaderdate.addBindGroupChangeLink(key, unifomrMap._idata);
                 shaderdate.addBindGroupChangeFlag(key, this.bindGroupChangeFlag, this.bindGroupLayoutChangeFlag);
                 shaderdate._defineDatas.addChangeFlagInfo(this.defineDataChangeFlag);
             }
         }
         else {
             this._additionShaderDataKeys = [];
-            this.additionalUBOs.length = 0;
-        }
-        if (this.additionalUBOs.length == 1) {
-            this.additionalUBO0 = this.additionalUBOs[0];
-        } else {
-            this.additionalUBO0 = null;
         }
     }
 

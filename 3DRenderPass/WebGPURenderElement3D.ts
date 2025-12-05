@@ -265,14 +265,6 @@ export class WebGPURenderElement3D implements IRenderElement3D, IRenderPipelineI
                     ubo.upload();
                 })
             }
-
-            if (owner.additionalUBO0) {
-                owner.additionalUBO0.upload();
-            } else {
-                owner.additionalUBOs.forEach(ubo => {
-                    ubo.upload();
-                });
-            }
         }
     }
 

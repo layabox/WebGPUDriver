@@ -837,6 +837,13 @@ export class WebGPUShaderData extends ShaderData {
         }
     }
 
+    update(name: string): void {
+        let unifomrMap = <WebGPUCommandUniformMap>LayaGL.renderDeviceFactory.createGlobalUniformMap(name);
+        let uniformBuffer = this.createSubUniformBuffer(name, name, unifomrMap._idata);
+        uniformBuffer.upload();
+        this.addBindGroupChangeLink(name, unifomrMap._idata);
+    }
+
     setDeviceBuffer(index: number, value: WebGPUDeviceBuffer): void {
         let lastBuffer = this._data[index] as WebGPUDeviceBuffer;
         if (this._data[index] != value) {

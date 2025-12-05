@@ -64,14 +64,6 @@ export class WebGPUSkinRenderElement3D extends WebGPURenderElement3D implements 
                     ubo.upload();
                 })
             }
-
-            if (owner.additionalUBO0) {
-                owner.additionalUBO0.upload();
-            } else {
-                owner.additionalUBOs.forEach(ubo => {
-                    ubo.upload();
-                });
-            }
         }
     }
 
