@@ -239,7 +239,7 @@ export class BatchCullPass {
         this._IndirectDrawBufferChange = Stat.loopCount;
     }
 
-    private _extendRenderELementCountBuffer(count: number) {
+    private _extendRenderElementCountBuffer(count: number) {
         this._maxRenderElementCount = (((count / this._extendELementNodeCount) | 0) + 1) * this._extendELementNodeCount;
         //this._maxRenderElementCount
         this.vertexBuffer_worldInstance.destroy();
@@ -461,7 +461,7 @@ export class BatchCullPass {
 
             if (currentCount > this._maxRenderElementCount) {
                 hasExtend = true;
-                this._extendRenderELementCountBuffer(currentCount);
+                this._extendRenderElementCountBuffer(currentCount);
             }
         }
 

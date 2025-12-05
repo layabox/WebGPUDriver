@@ -267,7 +267,7 @@ export class WebGPUBatch_CullDataSet {
             canPass = ((1 << render.layer) & cullMask) != 0 && (render.renderbitFlag == 0);
             let customData = render.customData as renderNodeCustomData;
             // if (canPass && customData.needCull(updateMask)) {
-            if (render._needRender(boundFrustum)) {
+            if (canPass && render._needRender(boundFrustum)) {
                 let distance = render.distanceForSort = Vector3.distanceSquared(render.bounds._imp.getCenter(), cameraCullInfo.position);
                 if (render.visibalRangeBit == 0 || (distance > render.visibalMin && distance < render.visibalMax)) {
                     render._renderUpdatePre(context);

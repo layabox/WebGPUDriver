@@ -291,8 +291,8 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
     }
 
     protected _cullpassRun(context: WebGPURenderContext3D) {
-        if (this._updateMark == context.sceneUpdataMask)
-            return;
+        // if (this._updateMark == context.sceneUpdataMask)
+        //     return;
         this._updateMark = context.sceneUpdataMask;
         this._checkBaseRenderNodeCullMode();
         let elemnts = this._changeElementBatchMark.elements;
@@ -465,6 +465,16 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
 
     appendRenderElement(cullMode: BatchCullMode, cullInfoIndex: number, context: WebGPURenderContext3D): IModuleAgentResource {
         if (Stat.loopCount % 3 != 0 && this._canKipCull != Stat.loopCount) {
+            // 跳过了一次 camera 更新， 顺延至下一次
+            if (this._cameraChangeMask == Stat.loopCount) {
+                this._cameraChangeMask += 1;
+            }
+            if (this._dirCullChangeMask == Stat.loopCount) {
+                this._dirCullChangeMask += 1;
+            }
+            if (this._spotCullChangeMask == Stat.loopCount) {
+                this._spotCullChangeMask += 1;
+            }
             return this.appendRenderElementUseForward(cullMode, cullInfoIndex, context);
         }
         if (this._list.length > 0 || this._checkCPUCullList.length > 0) {
