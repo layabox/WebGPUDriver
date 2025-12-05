@@ -131,7 +131,7 @@ export class OneBatchMark {
     }
 
     private _changeFlag() {
-        if (this.changeOnCreate || this.owner._deviceBufferChange > this.changeFlag) {
+        if (this.changeOnCreate || this.owner._deviceBufferChange >= this.changeFlag) {
             //重新绑定VertexBuffer
             this._changeBufferState(this.batchRenderList.elements[0]);
             if (this.owner._IndirectDrawBufferChange > this.changeFlag) {
@@ -153,6 +153,7 @@ export class OneBatchMark {
             else
                 return false
         } else {
+            this._changeFlag();
             return true;
         }
     }
