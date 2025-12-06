@@ -368,13 +368,15 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
         }
     }
 
-    private _cacheInfo: CameraCullInfo;
+    private _cacheInfo: CameraCullInfo & { id?: number };
     _cameraChangeMask: number;
-    private _isCameraChange(cameraCullInfo: CameraCullInfo) {
+
+    private _isCameraChange(cameraCullInfo: CameraCullInfo & { id?: number }) {
         if (!this._cacheInfo) {
             this._cacheInfo = new CameraCullInfo();
             this._cacheInfo.position = new Vector3();
-        } else if (!this._cacheInfo.position.equal(cameraCullInfo.position) || !this._cacheInfo.boundFrustum.equalsBoundFrustum(cameraCullInfo.boundFrustum) || this._cacheInfo.cullingMask != cameraCullInfo.cullingMask) {
+        }
+        else if (!this._cacheInfo.position.equal(cameraCullInfo.position) || !this._cacheInfo.boundFrustum.equalsBoundFrustum(cameraCullInfo.boundFrustum) || this._cacheInfo.cullingMask != cameraCullInfo.cullingMask) {
             //if change
             this._cameraChangeMask = Stat.loopCount;
             cameraCullInfo.boundFrustum.cloneTo(this._cacheInfo.boundFrustum);
@@ -382,6 +384,11 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
             cameraCullInfo.position.cloneTo(this._cacheInfo.position);
             this._cacheInfo.staticMask = cameraCullInfo.staticMask;
             this._cacheInfo.useOcclusionCulling = cameraCullInfo.useOcclusionCulling;
+        }
+
+        if (this._cacheInfo.id !== cameraCullInfo.id) {
+            this._cacheInfo.id = cameraCullInfo.id;
+            this._canKipCull = Stat.loopCount;
         }
     }
 
@@ -422,7 +429,7 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
         }
     }
 
-    setCullCamera(cameraCullInfo: CameraCullInfo[]): void {
+    setCullCamera(cameraCullInfo: Array<CameraCullInfo & { id: number }>): void {
         if (cameraCullInfo.length > this._mainBatchQueue.length) {
             let createCount = cameraCullInfo.length - this._mainBatchQueue.length;
             for (var i = 0; i < createCount; i++) {
