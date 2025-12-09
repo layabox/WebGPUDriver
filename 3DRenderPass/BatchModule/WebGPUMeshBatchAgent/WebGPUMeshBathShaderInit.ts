@@ -58,6 +58,7 @@ export class WebGPUMeshBathShaderInit {
         uniformMap1.addShaderUniform(Shader3D.propertyNameToID("InstanceDatasBuffer"), "InstanceDatasBuffer", ShaderDataType.ReadOnlyDeviceBuffer);
         uniformMap1.addShaderUniform(Shader3D.propertyNameToID("WorldInsDatasBuffer"), "WorldInsDatasBuffer", ShaderDataType.DeviceBuffer);
         uniformMap1.addShaderUniform(Shader3D.propertyNameToID("LightmapOffsetDatasBuffer"), "LightmapOffsetDatasBuffer", ShaderDataType.DeviceBuffer);
+        uniformMap1.addShaderUniform(Shader3D.propertyNameToID("SimpleSkinInsDatasBuffer"), "SimpleSkinInsDatasBuffer", ShaderDataType.DeviceBuffer);
 
         Shader3D.addInclude("CullResourceCommon.glsl", CullResourceCommon);
 

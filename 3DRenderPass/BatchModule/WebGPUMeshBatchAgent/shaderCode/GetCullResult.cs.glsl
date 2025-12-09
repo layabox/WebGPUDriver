@@ -32,5 +32,9 @@ void main()
         worldinsDatas[insdataPosIndex].WorldMat = instanceDatas[nodeIndex].insWorldMat;
         worldinsDatas[insdataPosIndex].worldCustom = instanceDatas[nodeIndex].customData;
         lightmapOffsetDatas[insdataPosIndex] = instanceDatas[nodeIndex].lightMapUV;
+
+#ifdef SIMPLEBONE
+        simpleSkinInsDatas[insdataPosIndex] = instanceDatas[nodeIndex].simpleSkinParam;
+#endif // SIMPLEBONE
     }
 }

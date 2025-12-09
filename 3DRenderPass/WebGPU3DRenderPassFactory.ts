@@ -9,6 +9,7 @@ import { IBatchModuleAgent } from "../../DriverDesign/3DRenderPass/IBatchModuleA
 import { BlitQuadCMDData, DrawElementCMDData, DrawNodeCMDData, SetRenderTargetCMD, SetViewportCMD } from "../../DriverDesign/3DRenderPass/IRender3DCMD";
 import { ISceneRenderManager } from "../../DriverDesign/3DRenderPass/ISceneRenderManager";
 import { ComputeCommandAppatchCMD, SetRenderDataCMD, SetShaderDefineCMD } from "../../DriverDesign/RenderDevice/IRenderCMD";
+import { BaseRenderType } from "../../RenderModuleData/Design/3D/I3DRenderModuleData";
 import { WebBaseRenderNode } from "../../RenderModuleData/WebModuleData/3D/WebBaseRenderNode";
 import { Web3DRenderPass } from "../../RenderModuleData/WebModuleData/3D/WebForwardAddRP/Web3DRenderPass";
 import { WebForwardAddClusterRP } from "../../RenderModuleData/WebModuleData/3D/WebForwardAddRP/WebForwardAddClusterRP";
@@ -38,6 +39,12 @@ export class WebGPU3DRenderPassFactory implements I3DRenderPassFactory {
         (!WebGPUMeshBathShaderInit.inited) && WebGPUMeshBathShaderInit.init();
         return new WebGPUMeshRenderBatchAgent();
     }
+
+    createSimpleSkinRenderBatchModule(): IBatchModuleAgent {
+        (!WebGPUMeshBathShaderInit.inited) && WebGPUMeshBathShaderInit.init();
+        return new WebGPUMeshRenderBatchAgent(BaseRenderType.SimpleSkinRender);
+    }
+
     createRender3DProcess(): IRender3DProcess {
         let renderPass = new Web3DRenderPass();
         let forwardRP = renderPass._renderPass = new WebForwardAddRP();

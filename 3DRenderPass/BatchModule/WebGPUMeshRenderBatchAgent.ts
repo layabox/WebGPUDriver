@@ -7,6 +7,7 @@ import { FastSinglelist, SingletonList } from "../../../../utils/SingletonList";
 import { Stat } from "../../../../utils/Stat";
 import { RenderListQueue } from "../../../DriverCommon/RenderListQueue";
 import { BatchCullMode, IBatchModuleAgent, IModuleAgentResource } from "../../../DriverDesign/3DRenderPass/IBatchModuleAgent";
+import { BaseRenderType } from "../../../RenderModuleData/Design/3D/I3DRenderModuleData";
 import { WebBaseRenderNode } from "../../../RenderModuleData/WebModuleData/3D/WebBaseRenderNode";
 import { WebGPUBaseRenderNode } from "../WebGPUBaseRenderNode";
 import { WebGPURenderContext3D } from "../WebGPURenderContext3D";
@@ -129,7 +130,11 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
 
     private _updateMark = 0;
 
-    constructor() {
+    private _renderType: BaseRenderType;
+
+    constructor(renderType: BaseRenderType = BaseRenderType.MeshRender) {
+        this._renderType = renderType;
+
         this._cameraCullInfo = [];
         this._dirShadowCullInfo = [];
         this._spotCullInfo = [];
@@ -140,7 +145,7 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
         this._shadowBatchQueue = new FastSinglelist();
         this._spotBatchQueue = new FastSinglelist();
         this._cpuCullList = new WebGPUMeshBatchCPUCullNodeList();
-        this._gpuCUllPass = new BatchCullPass();
+        this._gpuCUllPass = new BatchCullPass(renderType);
     }
 
     protected _getBatchMark(element: WebGPURenderElement3D): OneBatchMark {
@@ -360,6 +365,7 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
             case propertyChangeFlag.lightmapData:
             case propertyChangeFlag.RenderCustomData:
             case propertyChangeFlag.VisibalRange:
+            case propertyChangeFlag.SimpleSkineParam:
                 //更新数据
                 if ((baseRenerNode.customData as renderNodeCustomData).hasBatch) {
                     this._changeInstanceData.add(baseRenerNode);

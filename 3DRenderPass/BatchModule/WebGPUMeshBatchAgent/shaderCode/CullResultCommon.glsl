@@ -11,6 +11,9 @@ struct gpu_instanceData {
     mat4 insWorldMat;
     vec4 lightMapUV;
     vec4 customData;
+#ifdef SIMPLEBONE
+    vec4 simpleSkinParam;
+#endif // SIMPLEBONE
 };
 
 struct worldInsInfo {
@@ -52,4 +55,9 @@ buffer WorldInsDatasBuffer
 buffer LightmapOffsetDatasBuffer
 {
     vec4 lightmapOffsetDatas[];
+};
+
+buffer SimpleSkinInsDatasBuffer
+{
+    vec4 simpleSkinInsDatas[];
 };

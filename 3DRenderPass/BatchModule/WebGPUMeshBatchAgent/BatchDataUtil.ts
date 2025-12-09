@@ -56,7 +56,8 @@ export class WebGPUMeshInstanceUtil {
                 vertexArray.push(instanceLightMapVertexBuffer);
                 break;
             case BaseRenderType.SimpleSkinRender:
-                //TODO
+                let simpleAnimatorVertexBuffer = stateInfo.simpleAnimatorVB;
+                vertexArray.push(simpleAnimatorVertexBuffer);
                 break;
         }
         stateInfo.state.applyState(vertexArray, indexBuffer);

@@ -126,7 +126,8 @@ export class OneBatchMark {
     private _changeBufferState(renderElement: WebGPURenderElement3D) {
         this._instanceStateInfo.worldInstanceVB = this.owner.vertexBuffer_worldInstance;
         this._instanceStateInfo.lightmapScaleOffsetVB = this.owner.vertexBuffer_LightmapScaleOffset;
-        WebGPUMeshInstanceUtil.getInstanceBufferState(this._instanceStateInfo, BaseRenderType.MeshRender, renderElement.geometry, this.renderGeometry, this);
+        this._instanceStateInfo.simpleAnimatorVB = this.owner.vertexBuffer_simpleSkinInstance;
+        WebGPUMeshInstanceUtil.getInstanceBufferState(this._instanceStateInfo, this.owner.renderType, renderElement.geometry, this.renderGeometry, this);
         this.renderGeometry.bufferState = this._instanceStateInfo.state;
     }
 

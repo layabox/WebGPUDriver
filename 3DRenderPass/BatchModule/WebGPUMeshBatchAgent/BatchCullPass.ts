@@ -1,3 +1,5 @@
+import { SimpleSkinnedMeshSprite3D } from "../../../../../d3/core/SimpleSkinnedMeshSprite3D";
+import { SkinnedMeshSprite3DShaderDeclaration } from "../../../../../d3/core/SkinnedMeshSprite3DShaderDeclaration";
 import { CameraCullInfo, ShadowCullInfo } from "../../../../../d3/shadowMap/ShadowSliceData";
 import { LayaGL } from "../../../../../layagl/LayaGL";
 import { Vector2 } from "../../../../../maths/Vector2";
@@ -12,6 +14,7 @@ import { ComputeCommandBuffer } from "../../../../DriverDesign/RenderDevice/Comp
 import { ComputeShader } from "../../../../DriverDesign/RenderDevice/ComputeShader/ComputeShader";
 import { EDeviceBufferUsage } from "../../../../DriverDesign/RenderDevice/IDeviceBuffer";
 import { ShaderData } from "../../../../DriverDesign/RenderDevice/ShaderData";
+import { BaseRenderType } from "../../../../RenderModuleData/Design/3D/I3DRenderModuleData";
 import { IDefineDatas } from "../../../../RenderModuleData/Design/IDefineDatas";
 import { WebGPUDeviceBuffer } from "../../../RenderDevice/compute/WebGPUStorageBuffer";
 import { WebGPUVertexBuffer } from "../../../RenderDevice/WebGPUVertexBuffer";
@@ -73,6 +76,10 @@ export class BatchCullPass {
     vertexBuffer_LightmapScaleOffset: WebGPUVertexBuffer;
     LightmapScaleOffsetStride: number = 4;
 
+    deviceBuffer_simpleSkinInstance: WebGPUDeviceBuffer;
+    vertexBuffer_simpleSkinInstance: WebGPUVertexBuffer;
+    simpleSkinInstanceStride: number = 4;
+
     private _worldParamsOffset: number;
     private _wholeInsStride: number;
 
@@ -119,14 +126,20 @@ export class BatchCullPass {
     _cacheDirPreCullList: SingletonList<WebGPUBaseRenderNode> = new SingletonList();
     _cacheSpotPreCullList: SingletonList<WebGPUBaseRenderNode> = new SingletonList();
 
-    constructor() {
+    private _renderType: BaseRenderType;
+
+    get renderType(): BaseRenderType {
+        return this._renderType;
+    }
+
+    constructor(renderType: BaseRenderType) {
+        this._renderType = renderType;
         this._computeShader = WebGPUMeshBathShaderInit.cullComputeShader;
         this._getCullResoultShader = WebGPUMeshBathShaderInit.getCullResoultComputeShader;
         this._clearCullResShader = WebGPUMeshBathShaderInit.clearCullResourceShader;
         this._configStructDataOffset();
         this._createBufferAndData();
         this._initComputeShader();
-
     }
 
     private _createBufferAndData() {
@@ -167,6 +180,20 @@ export class BatchCullPass {
         this.vertexBuffer_LightmapScaleOffset.setDataLength(this._maxRenderElementCount * this.LightmapScaleOffsetStride * 4);
         this.vertexBuffer_LightmapScaleOffset.vertexDeclaration = VertexMesh.instanceLightMapScaleOffsetDeclaration;
         this.vertexBuffer_LightmapScaleOffset.instanceBuffer = true;
+
+        {
+            this.vertexBuffer_simpleSkinInstance = new WebGPUVertexBuffer(BufferTargetType.TRANSFORM_FEEDBACK_BUFFER, BufferUsage.Dynamic);
+            this.deviceBuffer_simpleSkinInstance = this.vertexBuffer_simpleSkinInstance.getStorageBuffer();
+
+            let dataLength = 4;
+            if (this._renderType == BaseRenderType.SimpleSkinRender) {
+                dataLength = this._maxRenderElementCount * this.simpleSkinInstanceStride * 4
+            }
+
+            this.vertexBuffer_simpleSkinInstance.setDataLength(dataLength);
+            this.vertexBuffer_simpleSkinInstance.vertexDeclaration = VertexMesh.instanceSimpleAnimatorDeclaration;
+            this.vertexBuffer_simpleSkinInstance.instanceBuffer = true;
+        }
 
         this.deviceBuffer_renderElementsInfo = LayaGL.renderDeviceFactory.createDeviceBuffer(EDeviceBufferUsage.STORAGE | EDeviceBufferUsage.COPY_DST | EDeviceBufferUsage.COPY_SRC) as WebGPUDeviceBuffer;
         this.deviceBuffer_renderElementsInfo.setDataLength(this._maxRenderElementCount * 2 * 4);
@@ -256,6 +283,15 @@ export class BatchCullPass {
         this.vertexBuffer_LightmapScaleOffset.vertexDeclaration = VertexMesh.instanceLightMapScaleOffsetDeclaration;
         this.vertexBuffer_LightmapScaleOffset.instanceBuffer = true;
 
+        if (this._renderType == BaseRenderType.SimpleSkinRender) {
+            this.vertexBuffer_simpleSkinInstance.destroy();
+            this.vertexBuffer_simpleSkinInstance = new WebGPUVertexBuffer(BufferTargetType.TRANSFORM_FEEDBACK_BUFFER, BufferUsage.Dynamic);
+            this.deviceBuffer_simpleSkinInstance = this.vertexBuffer_simpleSkinInstance.getStorageBuffer();
+            this.vertexBuffer_simpleSkinInstance.setDataLength(this._maxRenderElementCount * this.simpleSkinInstanceStride * 4);
+            this.vertexBuffer_simpleSkinInstance.vertexDeclaration = VertexMesh.instanceSimpleAnimatorDeclaration;
+            this.vertexBuffer_simpleSkinInstance.instanceBuffer = true;
+        }
+
         this.deviceBuffer_renderElementsInfo.destroy();
         this.deviceBuffer_renderElementsInfo = LayaGL.renderDeviceFactory.createDeviceBuffer(EDeviceBufferUsage.STORAGE | EDeviceBufferUsage.COPY_DST | EDeviceBufferUsage.COPY_SRC) as WebGPUDeviceBuffer;
         this.deviceBuffer_renderElementsInfo.setDataLength(this._maxRenderElementCount * 2 * 4);
@@ -265,6 +301,7 @@ export class BatchCullPass {
 
         this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("WorldInsDatasBuffer"), this.deviceBuffer_worldInstance);
         this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("LightmapOffsetDatasBuffer"), this.deviceBuffer_LightmapScaleOffset);
+        this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("SimpleSkinInsDatasBuffer"), this.deviceBuffer_simpleSkinInstance);
         this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("ElementsInfoBuffer"), this.deviceBuffer_renderElementsInfo);
 
         this._deviceBufferChange = Stat.loopCount;
@@ -284,6 +321,10 @@ export class BatchCullPass {
         this._setDeviceBuffer();
         this._shaderDefine = LayaGL.unitRenderModuleDataFactory.createDefineDatas();
 
+        if (this._renderType == BaseRenderType.SimpleSkinRender) {
+            this._shaderDefine.add(SkinnedMeshSprite3DShaderDeclaration.SHADERDEFINE_SIMPLEBONE);
+        }
+
         this._getCullInfoCommandBuffer = new ComputeCommandBuffer();
         this._getResoultShaderData = LayaGL.renderDeviceFactory.createShaderData();
         this._getResoultShaderList.length = 2;
@@ -298,6 +339,7 @@ export class BatchCullPass {
         this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("IndirectArgsBuffer"), this.deviceBuffer_IndirectDrawBuffer);
         this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("BatchPosBuffer"), this.deviceBuffer_batchPosBuffer);
         this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("WorldInsDatasBuffer"), this.deviceBuffer_worldInstance);
+        this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("SimpleSkinInsDatasBuffer"), this.deviceBuffer_simpleSkinInstance);
         this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("LightmapOffsetDatasBuffer"), this.deviceBuffer_LightmapScaleOffset);
         this._deviceBufferShaderData.setDeviceBuffer(Shader3D.propertyNameToID("ElementsInfoBuffer"), this.deviceBuffer_renderElementsInfo);
     }
@@ -310,6 +352,9 @@ export class BatchCullPass {
         //instance
         this._worldParamsOffset = 20;
         this._wholeInsStride = 24;//matrix 16 lightmapOffset 4 customData 4
+        if (this._renderType == BaseRenderType.SimpleSkinRender) {
+            this._wholeInsStride += 4;//simpleAnimatorParams 4
+        }
     }
 
     addNode(insCullInfo: WebGPUBaseRenderNode): number {
@@ -378,6 +423,12 @@ export class BatchCullPass {
             node._worldParams.writeTo(this.buffer_InstanceData, instanceIndex + this._worldParamsOffset);
 
             node.lightmapScaleOffset.writeTo(this.buffer_InstanceData, instanceIndex + 16);
+
+            if (this._renderType == BaseRenderType.SimpleSkinRender) {
+                let simpleAnimatorParams = node.shaderData.getVector(SimpleSkinnedMeshSprite3D.SIMPLE_SIMPLEANIMATORPARAMS);
+                // simpleAnimatorParams.writeTo
+                simpleAnimatorParams.writeTo(this.buffer_InstanceData, instanceIndex + 24);
+            }
 
             let record = (node.customData as renderNodeCustomData).batchRecoards;
             for (var j = 0; j < record.length; j++) {
@@ -685,6 +736,9 @@ export class BatchCullPass {
         this.batchPosBuffer = null;
         this.deviceBuffer_worldInstance.destroy();
         this.deviceBuffer_LightmapScaleOffset.destroy();
+        if (this.deviceBuffer_simpleSkinInstance) {
+            this.deviceBuffer_simpleSkinInstance.destroy();
+        }
         this._cullPlaneData = null;
         this._cullPlaneData_Uint32 = null;
         this._cullShaderData.destroy();
