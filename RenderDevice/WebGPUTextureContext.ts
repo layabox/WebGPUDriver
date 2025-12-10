@@ -1587,7 +1587,7 @@ export class WebGPUTextureContext implements ITextureContext {
     initVideoTextureData(texture: WebGPUInternalTex): void { }
 
     async updateVideoTexture(texture: InternalTexture, video: HTMLVideoElement, premultiplyAlpha: boolean, invertY: boolean): Promise<void> {
-        if (!video) return;
+        if (!video || video.readyState < 2) return;
         const image: GPUImageCopyExternalImage = { source: video, flipY: invertY, origin: [0, 0] };
 
         const textureCopyView: GPUImageCopyTextureTagged = {

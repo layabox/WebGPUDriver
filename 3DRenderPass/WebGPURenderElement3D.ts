@@ -252,7 +252,6 @@ export class WebGPURenderElement3D implements IRenderElement3D, IRenderPipelineI
         let subShader = this._subShader;
 
         this._materialUBO = this._materialShaderData.createSubUniformBuffer("Material", subShader._owner.name, subShader._uniformMap);
-
     }
 
     protected _updateNodeUBO() {
@@ -325,8 +324,6 @@ export class WebGPURenderElement3D implements IRenderElement3D, IRenderPipelineI
 
         // material ubo
         this._materialUBO && this._materialUBO.upload();
-
-
 
         //是否反转面片
         this._invertFrontFace = this._getInvertFront();
