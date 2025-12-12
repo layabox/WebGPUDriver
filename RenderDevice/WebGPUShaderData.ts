@@ -11,7 +11,7 @@ import { Material } from "../../../resource/Material";
 import { Resource } from "../../../resource/Resource";
 import { Stat } from "../../../utils/Stat";
 import { UniformProperty } from "../../DriverDesign/RenderDevice/CommandUniformMap";
-import { isUboBufferShaderType, ShaderData } from "../../DriverDesign/RenderDevice/ShaderData";
+import { isBlendProperty, isDepthStencilProperty, isUboBufferShaderType, ShaderData } from "../../DriverDesign/RenderDevice/ShaderData";
 import { RenderState } from "../../RenderModuleData/Design/RenderState";
 import { ShaderDefine } from "../../RenderModuleData/Design/ShaderDefine";
 import { WebDefineDatas } from "../../RenderModuleData/WebModuleData/WebDefineDatas";
@@ -19,7 +19,7 @@ import { WebGPUDeviceBuffer } from "./compute/WebGPUStorageBuffer";
 import { WebGPUCommandUniformMap } from "./WebGPUCommandUniformMap";
 import { WebGPUInternalTex } from "./WebGPUInternalTex";
 import { WebGPURenderEngine } from "./WebGPURenderEngine";
-import { DepthStencilParam, WebGPUBlendState, WebGPUBlendStateCache, WebGPUDepthStencilState, WebGPUDepthStencilStateCache as string } from "./WebGPURenderPipelineHelper";
+import { DepthStencilParam, WebGPUBlendState, WebGPUBlendStateCache, WebGPUDepthStencilState } from "./WebGPURenderPipelineHelper";
 import { WebGPUSubUniformBuffer } from "./WebGPUUniform/WebGPUSubUniformBuffer";
 import { WebGPUUniformBuffer } from "./WebGPUUniform/WebGPUUniformBuffer";
 import { WebGPUUniformBufferBase } from "./WebGPUUniform/WebGPUUniformBufferBase";
@@ -1010,39 +1010,4 @@ export class WebGPUShaderData extends ShaderData {
 
         this._gammaColorMap.clear();
     }
-}
-
-function isBlendProperty(index: number) {
-    return index == Shader3D.BLEND ||
-        index == Shader3D.BLEND_SRC ||
-        index == Shader3D.BLEND_DST ||
-        index == Shader3D.BLEND_SRC_RGB ||
-        index == Shader3D.BLEND_DST_RGB ||
-        index == Shader3D.BLEND_SRC_ALPHA ||
-        index == Shader3D.BLEND_DST_ALPHA ||
-        index == Shader3D.BLEND_EQUATION ||
-        index == Shader3D.BLEND_EQUATION_RGB ||
-        index == Shader3D.BLEND_EQUATION_ALPHA;
-}
-
-function isDephtProperty(index: number) {
-    return index == Shader3D.DEPTH_TEST ||
-        index == Shader3D.DEPTH_WRITE ||
-        index == Shader3D.DEPTH_BIAS ||
-        index == Shader3D.DEPTH_BIAS_CONSTANT ||
-        index == Shader3D.DEPTH_BIAS_SLOPESCALE ||
-        index == Shader3D.DEPTH_BIAS_CLAMP;
-}
-
-function isStencilProperty(index: number) {
-    return index == Shader3D.STENCIL_TEST ||
-        index == Shader3D.STENCIL_WRITE ||
-        index == Shader3D.STENCIL_WRITE_MASK ||
-        index == Shader3D.STENCIL_READ_MASK ||
-        index == Shader3D.STENCIL_Ref ||
-        index == Shader3D.STENCIL_Op;
-}
-
-function isDepthStencilProperty(index: number) {
-    return isDephtProperty(index) || isStencilProperty(index);
 }
