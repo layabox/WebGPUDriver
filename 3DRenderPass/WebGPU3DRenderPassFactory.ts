@@ -11,9 +11,9 @@ import { ISceneRenderManager } from "../../DriverDesign/3DRenderPass/ISceneRende
 import { ComputeCommandAppatchCMD, SetRenderDataCMD, SetShaderDefineCMD } from "../../DriverDesign/RenderDevice/IRenderCMD";
 import { BaseRenderType } from "../../RenderModuleData/Design/3D/I3DRenderModuleData";
 import { WebBaseRenderNode } from "../../RenderModuleData/WebModuleData/3D/WebBaseRenderNode";
-import { Web3DRenderPass } from "../../RenderModuleData/WebModuleData/3D/WebForwardAddRP/Web3DRenderPass";
 import { WebForwardAddClusterRP } from "../../RenderModuleData/WebModuleData/3D/WebForwardAddRP/WebForwardAddClusterRP";
 import { WebForwardAddRP } from "../../RenderModuleData/WebModuleData/3D/WebForwardAddRP/WebForwardAddRP";
+import { WebRender3DProcess } from "../../RenderModuleData/WebModuleData/3D/WebForwardAddRP/WebRender3DProcess";
 import { WebSceneRenderManager } from "../../RenderModuleData/WebModuleData/3D/WebScene3DRenderManager";
 import { WebBaseSpotRP } from "../../RenderModuleData/WebModuleData/3D/WebShadowRP/WebBaseSpotRP";
 import { WebDirCascadeShadowRP } from "../../RenderModuleData/WebModuleData/3D/WebShadowRP/WebDirCascadeShadowRP";
@@ -46,7 +46,7 @@ export class WebGPU3DRenderPassFactory implements I3DRenderPassFactory {
     }
 
     createRender3DProcess(): IRender3DProcess {
-        let renderPass = new Web3DRenderPass();
+        let renderPass = new WebRender3DProcess();
         let forwardRP = renderPass._renderPass = new WebForwardAddRP();
         forwardRP.mainRenderpass = new WebForwardAddClusterRP();
         forwardRP.dirShadowRenderPass = new WebDirCascadeShadowRP();
