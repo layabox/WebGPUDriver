@@ -54,7 +54,7 @@ export class WebGPURenderContext3D implements IRenderContext3D {
 
     private _scissor: Vector4;
 
-    private _sceneUpdataMask: number = 0;
+    private _sceneUpdateMask: number = 0;
 
     private _cameraUpdateMask: number = 0;
 
@@ -160,12 +160,12 @@ export class WebGPURenderContext3D implements IRenderContext3D {
         this._globalShaderData = value;
     }
 
-    get sceneUpdataMask(): number {
-        return this._sceneUpdataMask;
+    get sceneUpdateMask(): number {
+        return this._sceneUpdateMask;
     }
 
-    set sceneUpdataMask(value: number) {
-        this._sceneUpdataMask = value;
+    set sceneUpdateMask(value: number) {
+        this._sceneUpdateMask = value;
     }
 
     get cameraUpdateMask(): number {
