@@ -6,7 +6,7 @@ import { Vector2 } from '../../../../maths/Vector2';
 import { Vector3 } from '../../../../maths/Vector3';
 import { Vector4 } from '../../../../maths/Vector4';
 import { BaseTexture } from '../../../../resource/BaseTexture';
-import { CopyTextureInfo, IComputeCMD_Dispatch, IComputeContext, IGPUBuffer } from '../../../DriverDesign/RenderDevice/ComputeShader/IComputeContext';
+import { CopyTextureInfo, IComputeCMD_Dispatch, IComputeCMD_DispatchIndirect, IComputeContext, IGPUBuffer } from '../../../DriverDesign/RenderDevice/ComputeShader/IComputeContext';
 import { ShaderData, ShaderDataType, ShaderDataItem } from '../../../DriverDesign/RenderDevice/ShaderData';
 import { WebGPUBindGroup } from '../WebGPUBindGroupCache';
 import { WebGPUInternalTex } from '../WebGPUInternalTex';
@@ -20,6 +20,7 @@ import { WebGPUDeviceBuffer } from './WebGPUStorageBuffer';
  */
 enum CommandType {
     Dispatch,
+    DispatchIndirect,
     SetShaderData,
     ClearBuffer,
     BufferToBuffer,
@@ -40,6 +41,13 @@ interface ICommand {
  */
 interface IDispatchCommand extends ICommand {
     cmd: IComputeCMD_Dispatch;
+}
+
+/**
+ * 间接调度计算命令
+ */
+interface IDispatchIndirectCommand extends ICommand {
+    cmd: IComputeCMD_DispatchIndirect;
 }
 
 /**
@@ -129,6 +137,18 @@ export class WebGPUComputeContext implements IComputeContext {
     addDispatchCommand(cmd: IComputeCMD_Dispatch): void {
         let cmdInfo: IDispatchCommand = {
             type: CommandType.Dispatch,
+            cmd
+        }
+        this.commands.push(cmdInfo);
+    }
+
+    /**
+     * 添加间接调度计算命令
+     * @param cmd 间接调度命令信息
+     */
+    addDispatchIndirectCommand(cmd: IComputeCMD_DispatchIndirect): void {
+        let cmdInfo: IDispatchIndirectCommand = {
+            type: CommandType.DispatchIndirect,
             cmd
         }
         this.commands.push(cmdInfo);
@@ -308,6 +328,25 @@ export class WebGPUComputeContext implements IComputeContext {
                         dispatchParams.x,
                         dispatchParams.y || 1,
                         dispatchParams.z || 1
+                    );
+                    break;
+                case CommandType.DispatchIndirect:
+                    const indirectInfo = (cmd as IDispatchIndirectCommand).cmd;
+                    this._startComputePass();
+
+                    let indirectShader = indirectInfo.shader as WebGPUComputeShaderInstance;
+
+                    this._bindGroup(indirectShader, indirectInfo.shaderData as WebGPUShaderData[]);
+
+                    if (this._cacheShader != indirectShader) {
+                        let pipeline = WebGPURenderEngine._instance.pipelineCache.getComputePipeline(this.bindGroupMap, indirectShader, "main");
+                        this._computeEncoder.setPipeline(pipeline);
+                    }
+
+                    // 间接调度计算着色器
+                    this._computeEncoder.dispatchWorkgroupsIndirect(
+                        indirectInfo.indirectBuffer.getNativeBuffer()._source,
+                        indirectInfo.indirectOffset
                     );
                     break;
                 case CommandType.SetShaderData:
