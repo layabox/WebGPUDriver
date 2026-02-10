@@ -525,6 +525,8 @@ ${fragmentCode}
             };
         }
 
+        // 移除 ssob 声明
+        computeCode = ssboStrings(ssboBindingMap, computeCode);
         resCode = getComputeCode(glslVersion, defineStrs, uniformStr, computeCode);
 
         return {

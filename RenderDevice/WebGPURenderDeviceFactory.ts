@@ -120,6 +120,10 @@ export class WebGPURenderDeviceFactory implements IRenderDeviceFactory {
         return new WebGPUDeviceBuffer(type);
     }
 
+    createDeviceVertexBuffer(type: EDeviceBufferUsage): IVertexBuffer {
+        return new WebGPUVertexBuffer(BufferTargetType.TRANSFORM_FEEDBACK_BUFFER, BufferUsage.Dynamic);
+    }
+
     createBufferState(): IBufferState {
         return new WebGPUBufferState();
     }
