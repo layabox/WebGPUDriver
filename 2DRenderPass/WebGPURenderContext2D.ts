@@ -4,6 +4,7 @@ import { LayaGL } from "../../../layagl/LayaGL";
 import { StatElement } from "../../../layagl/StatisticsContext";
 import { Color } from "../../../maths/Color";
 import { Vector2 } from "../../../maths/Vector2";
+import { Vector4 } from "../../../maths/Vector4";
 import { Viewport } from "../../../maths/Viewport";
 import { Browser } from "../../../utils/Browser";
 import { FastSinglelist } from "../../../utils/SingletonList";
@@ -39,6 +40,10 @@ export class WebGPURenderContext2D implements IRenderContext2D {
     private _globalRendercacheInfoMap: Map<number, WebGPUGlobalPipeLineCacheInfo> = new Map();
 
     private _passData: WebGPUShaderData;
+
+    private _offscreenX: number = 0;
+
+    private _offscreenY: number = 0;
 
     private _offscreenWidth: number;
 
@@ -90,6 +95,9 @@ export class WebGPURenderContext2D implements IRenderContext2D {
         this.device = WebGPURenderEngine._instance.getDevice();
         this._clearColor = new Color();
         this._viewport = new Viewport();
+    }
+    getOffscreenView(out: Vector4): void {
+        out.setValue(this._offscreenX, this._offscreenY, this._offscreenWidth, this._offscreenHeight);
     }
 
     //全局组合生成的id
@@ -253,9 +261,11 @@ export class WebGPURenderContext2D implements IRenderContext2D {
         return 0;
     }
 
-    setOffscreenView(width: number, height: number): void {
+    setOffscreenView(width: number, height: number, x: number = 0, y: number = 0): void {
         this._offscreenWidth = width;
         this._offscreenHeight = height;
+        this._offscreenX = x;
+        this._offscreenY = y;
     }
 
     setRenderTarget(value: WebGPUInternalRT, clear: boolean, clearColor: Color): void {
