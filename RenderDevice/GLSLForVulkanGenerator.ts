@@ -149,10 +149,16 @@ ${fragmentCode}
 
         const attributeStrs = attributeString(attributeMap[0], attributeMap[1]);
 
-        const varyings = executeVaryings(fragmentCode, vertexCode);
+        const { varyings, vsOnlyVaryings } = executeVaryings(fragmentCode, vertexCode);
 
         const vertexVaryingStrs = varyingString(varyings, "out");
         const fragmentVaryingStrs = varyingString(varyings, "in");
+
+        // 将只在 VS 中出现的 varying 声明为全局变量，避免赋值语句报错
+        let vsOnlyGlobalStrs = "";
+        for (const v of vsOnlyVaryings) {
+            vsOnlyGlobalStrs += `${v}\n`;
+        }
 
         const fragmentOutStrs = fragmentOutString(fragmentCode);
 
@@ -312,6 +318,8 @@ ${attributeStrs}
 ${uniformStrs}
 
 ${vertexVaryingStrs}
+
+${vsOnlyGlobalStrs}
 
 ${vertexCode}
 `;
@@ -802,7 +810,10 @@ function executeVaryings(fsSource: string, vsSource: string) {
 
     let varyings = vertexVaryings.filter(item => fragmentVaryings.includes(item));
 
-    return varyings;
+    // 只在 VS 中存在的 varying，需要声明为全局变量以避免赋值报错
+    let vsOnlyVaryings = vertexVaryings.filter(item => !fragmentVaryings.includes(item));
+
+    return { varyings, vsOnlyVaryings };
 
 }
 
