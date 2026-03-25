@@ -10,6 +10,7 @@ import { NotImplementedError } from "../../../utils/Error";
 import { ITextureContext } from "../../DriverDesign/RenderDevice/ITextureContext";
 import { InternalRenderTarget } from "../../DriverDesign/RenderDevice/InternalRenderTarget";
 import { InternalTexture } from "../../DriverDesign/RenderDevice/InternalTexture";
+import { blitFramebuffer } from "./Utils/BlitFramebuffer";
 import { genMipmap } from "./Utils/Mipmap";
 import { doPremultiplyAlpha } from "./Utils/PreMultiplyAlpha";
 import { WebGPUInternalRT } from "./WebGPUInternalRT";
@@ -1473,6 +1474,48 @@ export class WebGPUTextureContext implements ITextureContext {
 
     createRenderTargetDepthTexture(renderTarget: WebGPUInternalRT, dimension: TextureDimension, width: number, height: number): WebGPUInternalTex {
         return renderTarget._depthTexture;
+    }
+
+    /**
+     * 兼容 WebGL blitFramebuffer 的功能
+     * 将 source RT 的颜色和深度拷贝到 dest RT，支持 invertY
+     */
+    blitFrameBuffer(source: WebGPUInternalRT, dest: WebGPUInternalRT, invertY: boolean): void {
+        const device = this._engine.getDevice();
+
+        // 获取源颜色纹理，MSAA 时使用 resolve 后的纹理
+        let srcColorTex: WebGPUInternalTex;
+        if (source._samples > 1 && source._texturesResolve && source._texturesResolve.length > 0) {
+            srcColorTex = source._texturesResolve[0];
+        } else {
+            srcColorTex = source._textures[0];
+        }
+
+        // 获取目标颜色纹理
+        let dstColorTex: WebGPUInternalTex;
+        if (dest._samples > 1 && dest._texturesResolve && dest._texturesResolve.length > 0) {
+            dstColorTex = dest._texturesResolve[0];
+        } else {
+            dstColorTex = dest._textures[0];
+        }
+
+        // 深度纹理
+        const srcDepthRes = source._depthTexture ? source._depthTexture.resource : null;
+        const dstDepthRes = dest._depthTexture ? dest._depthTexture.resource : null;
+        const dstDepthFormat = dest._depthTexture ? dest._depthTexture._webGPUFormat as unknown as GPUTextureFormat : null;
+
+        blitFramebuffer(
+            device,
+            srcColorTex.resource,
+            dstColorTex.resource,
+            dstColorTex._webGPUFormat as unknown as GPUTextureFormat,
+            srcDepthRes,
+            dstDepthRes,
+            dstDepthFormat,
+            srcColorTex.width,
+            srcColorTex.height,
+            invertY
+        );
     }
 
     createRenderTargetCubeInternal(size: number, colorFormat: RenderTargetFormat, depthStencilFormat: RenderTargetFormat, generateMipmap: boolean, sRGB: boolean, multiSamples: number): InternalRenderTarget {
