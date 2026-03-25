@@ -13,7 +13,7 @@ import { IRenderContext3D, PipelineMode } from "../../DriverDesign/3DRenderPass/
 import { IRenderCMD } from "../../DriverDesign/RenderDevice/IRenderCMD";
 import { WebCameraNodeData, WebSceneNodeData } from "../../RenderModuleData/WebModuleData/3D/WebModuleData";
 import { WebDefineDatas } from "../../RenderModuleData/WebModuleData/WebDefineDatas";
-import { WebGPUBindGroup } from "../RenderDevice/WebGPUBindGroupCache";
+import { WebGPUBindGroup, WebGPUBindGroupCache } from "../RenderDevice/WebGPUBindGroupCache";
 import { WebGPUBindGroupHelper } from "../RenderDevice/WebGPUBindGroupHelper";
 import { WebGPUCommandUniformMap } from "../RenderDevice/WebGPUCommandUniformMap";
 import { WebGPUInternalRT } from "../RenderDevice/WebGPUInternalRT";
@@ -58,7 +58,7 @@ export class WebGPURenderContext3D implements IRenderContext3D {
 
     private _cameraUpdateMask: number = 0;
 
-    private _pipelineMode: PipelineMode;
+    private _pipelineMode: PipelineMode = "";
 
     private _invertY: boolean;
 
@@ -85,7 +85,7 @@ export class WebGPURenderContext3D implements IRenderContext3D {
     private _renderCommand: WebGPURenderCommandEncoder = new WebGPURenderCommandEncoder(); //渲染命令编码器
 
     _cacheGlobalDefines: WebDefineDatas = new WebDefineDatas();
-
+    //目前没人使用 保留参数给后面用
     _globalConfigShaderData: WebDefineDatas;
 
     preDrawUniformMaps: Set<string>;
@@ -219,15 +219,20 @@ export class WebGPURenderContext3D implements IRenderContext3D {
         let sceneLayoutInfo = engine.bindGroupCache.getLayoutInfo(sceneCommands, this._sceneData, null, sceneResources, ~0);
 
         let cameraCommands = ["BaseCamera"];
-        let cameraResources = WebGPUBindGroupHelper.createBindPropertyInfoArrayByCommandMap(1, cameraCommands);
-        let cameraLayoutInfo = engine.bindGroupCache.getLayoutInfo(cameraCommands, this.cameraData, null, cameraResources, ~0);
+        let cameraid = -1;
+        if (this.cameraData) {
+            let cameraResources = WebGPUBindGroupHelper.createBindPropertyInfoArrayByCommandMap(1, cameraCommands);
+            let cameraLayoutInfo = engine.bindGroupCache.getLayoutInfo(cameraCommands, this.cameraData, null, cameraResources, ~0);
+            cameraid = cameraLayoutInfo.id;
+        }
+
 
         //根据sceneShaderData+
-        return `${this.destRT.stateCacheID},${this.invertY ? 1 : 0},(${sceneLayoutInfo.id},${cameraLayoutInfo.id})`;
+        return `${this.destRT.stateCacheID},${this.invertY ? 1 : 0},(${sceneLayoutInfo.id},${cameraid})`;
     }
 
     private _getSceneCameraCacheKey() {
-        let key: string = `${this.sceneData._id ? this.sceneData._id : -1} + ${this.cameraData ? this.cameraData._id : -1}+${this._pipelineMode}+${this.destRT == WebGPURenderEngine._instance._screenRT ? 0 : 1}`;
+        let key: string = `${(this.sceneData && this.sceneData._id) ? this.sceneData._id : -1} + ${this.cameraData ? this.cameraData._id : -1}+${this._pipelineMode}+${this.destRT == WebGPURenderEngine._instance._screenRT ? 0 : 1}`;
         this._curRenderGlobalKey = this.globalComkeyToID(key);
         let pipelineLayout = this._getRenderPipeLine();
         if (!this._globalRendercacheInfoMap.has(this._curRenderGlobalKey)) {
@@ -274,9 +279,10 @@ export class WebGPURenderContext3D implements IRenderContext3D {
 
             let resource = WebGPUBindGroupHelper.createBindPropertyInfoArrayByCommandMap(0, commandArray)
             this._sceneBindGroup = (LayaGL.renderEngine as WebGPURenderEngine).bindGroupCache.getBindGroup(commandArray, this._sceneData, null, resource, ~0);
+
         }
         else {
-            this._globalConfigShaderData.cloneTo(contextDef)
+            this._globalConfigShaderData && this._globalConfigShaderData.cloneTo(contextDef)
         }
 
         if (this.cameraData) {
@@ -294,6 +300,7 @@ export class WebGPURenderContext3D implements IRenderContext3D {
             let resource = WebGPUBindGroupHelper.createBindPropertyInfoArrayByCommandMap(1, commandArray);
 
             this._cameraBindGroup = (LayaGL.renderEngine as WebGPURenderEngine).bindGroupCache.getBindGroup(commandArray, this.cameraData, null, resource, ~0);
+
         }
         this._getSceneCameraCacheKey();
     }
@@ -480,8 +487,8 @@ export class WebGPURenderContext3D implements IRenderContext3D {
         }
 
         let cmd = this._renderCommand;
-        cmd.setBindGroup(0, this._sceneBindGroup);
-        cmd.setBindGroup(1, this._cameraBindGroup);
+        cmd.setBindGroup(0, this._sceneBindGroup ? this._sceneBindGroup : WebGPUBindGroupCache.emptyBindGroup);
+        cmd.setBindGroup(1, this._cameraBindGroup ? this._cameraBindGroup : WebGPUBindGroupCache.emptyBindGroup);
 
         for (let i = 0; i < len; i++)
             elements[i]._render(this, cmd);
@@ -511,8 +518,8 @@ export class WebGPURenderContext3D implements IRenderContext3D {
             this._start();
             this._needStart = false;
         }
-        this._renderCommand.setBindGroup(0, this._sceneBindGroup)
-        this._renderCommand.setBindGroup(1, this._cameraBindGroup)
+        this._renderCommand.setBindGroup(0, this._sceneBindGroup ? this._sceneBindGroup : WebGPUBindGroupCache.emptyBindGroup);
+        this._renderCommand.setBindGroup(1, this._cameraBindGroup ? this._cameraBindGroup : WebGPUBindGroupCache.emptyBindGroup);
         node._render(this, this._renderCommand);
         this._submit();
         this.rtNeedClear = false;
