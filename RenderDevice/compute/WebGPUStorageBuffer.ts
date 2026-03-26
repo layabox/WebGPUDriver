@@ -93,7 +93,7 @@ export class WebGPUDeviceBuffer implements IDeviceBuffer, IGPUBuffer {
         encoder.copyBufferToBuffer(
             this._buffer._source,
             sourceOffset,
-            (buffer as IGPUBuffer).getNativeBuffer(),
+            (buffer as IGPUBuffer).getNativeBuffer()._source,
             destoffset,
             bytelength
         );
