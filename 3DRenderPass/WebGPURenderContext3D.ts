@@ -464,7 +464,15 @@ export class WebGPURenderContext3D implements IRenderContext3D {
      */
     drawRenderElementList(list: FastSinglelist<WebGPURenderElement3D>): number {
         const len = list.length;
-        if (len === 0) return 0; //没有需要渲染的对象
+        if (len === 0) {
+            if (this.rtNeedClear) {
+                this._setScreenRT();
+                this.clearRenderTarget();
+                this.rtNeedClear = false;
+                WebGPURenderEngine._instance._framePassCount++;
+            }
+            return 0;
+        }
 
         this._setScreenRT(); //如果没有渲染目标，则将屏幕作为渲染目标
 
