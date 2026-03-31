@@ -370,6 +370,9 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
                 if ((baseRenerNode.customData as renderNodeCustomData).hasBatch) {
                     this._changeInstanceData.add(baseRenerNode);
                 }
+                if (property === propertyChangeFlag.transform && baseRenerNode.staticMask === StaticFlag.StaticBatch) {
+                    this._cpuCullList._staticChangeMask = Stat.loopCount;
+                }
                 break;
         }
     }
