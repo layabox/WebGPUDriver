@@ -637,7 +637,13 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
             for (var i = 0; i < queLength; i++) {
                 (queElement[i].owner as WebGPUBaseRenderNode)._renderUpdatePre(context);
             }
-
+            // 更新透明队列元素（renderQueue>2500 不在 _dynamicCullResult 中，跳帧时需要单独更新 transform）
+            let transList = moduleBatchQueue.transparentList;
+            if (transList) {
+                for (var i = 0, n = transList.length; i < n; i++) {
+                    (transList.elements[i].owner as WebGPUBaseRenderNode)._renderUpdatePre(context);
+                }
+            }
         }
 
         return moduleBatchQueue;
