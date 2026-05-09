@@ -164,6 +164,27 @@ export class WebGPURenderEngine extends EventDispatcher implements IRenderEngine
      */
     private _getGPUdevice(deviceDescriptor: GPUDeviceDescriptor): Promise<GPUDevice> {
         this._supportCapatable = new WebGPUCapable(deviceDescriptor);
+        // 用 adapter limits 提到上限。WebGPU spec 默认 maxTextureDimension2D=8192，
+        // 大 mesh (>8192 顶点) 烘焙 attribute texture 会触发 GPUValidationError。
+        deviceDescriptor = deviceDescriptor || {};
+        if (this._adapter && !deviceDescriptor.requiredLimits) {
+            const al = this._adapter.limits;
+            deviceDescriptor.requiredLimits = {
+                maxTextureDimension1D: al.maxTextureDimension1D,
+                maxTextureDimension2D: al.maxTextureDimension2D,
+                maxTextureDimension3D: al.maxTextureDimension3D,
+                maxTextureArrayLayers: al.maxTextureArrayLayers,
+                maxBufferSize: al.maxBufferSize,
+                maxStorageBufferBindingSize: al.maxStorageBufferBindingSize,
+                maxUniformBufferBindingSize: al.maxUniformBufferBindingSize,
+                maxComputeWorkgroupStorageSize: al.maxComputeWorkgroupStorageSize,
+                maxComputeInvocationsPerWorkgroup: al.maxComputeInvocationsPerWorkgroup,
+                maxComputeWorkgroupSizeX: al.maxComputeWorkgroupSizeX,
+                maxComputeWorkgroupSizeY: al.maxComputeWorkgroupSizeY,
+                maxComputeWorkgroupSizeZ: al.maxComputeWorkgroupSizeZ,
+                maxComputeWorkgroupsPerDimension: al.maxComputeWorkgroupsPerDimension,
+            };
+        }
         return this._adapter.requestDevice(deviceDescriptor);
     }
 
