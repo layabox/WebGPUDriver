@@ -371,7 +371,7 @@ ${fragmentCode}
 
         const ssboBindingMap = new Map<string, { set: number, binding: number }>();
 
-        const getUniformDeclaration = (uniformMaps: Map<number, WebGPUUniformPropertyBindingInfo[]>, usedTex?: Map<string, { type: string, format?: string, access?: "readonly" | "writeonly" | "readwrite" }>) => {
+        const getUniformDeclaration = (uniformMaps: Map<number, WebGPUUniformPropertyBindingInfo[]>, usedTex?: Map<string, { type: string, format?: string, access?: "readonly" | "writeonly" | "readwrite" }>, withSetBinding: boolean = true) => {
             let res = "";
             uniformMaps.forEach((value, set) => {
                 let binding = 0;
@@ -386,14 +386,17 @@ ${fragmentCode}
                         case WebGPUBindingInfoType.storageTexture:
                             {
                                 let access = wgslAccessToGlsl(uniform.storageTexture.access);
-                                res = `${res}layout(${uniform.format ? uniform.format : "rgba8"}, set=${set}, binding=${binding++}) uniform ${access} image2D ${uniform.name};\n`;
+                                let formatStr = uniform.format ? uniform.format : "rgba8";
+                                res = withSetBinding
+                                    ? `${res}layout(${formatStr}, set=${set}, binding=${binding++}) uniform ${access} image2D ${uniform.name};\n`
+                                    : `${res}layout(${formatStr}) uniform ${access} image2D ${uniform.name};\n`;
                                 break;
                             }
                         case WebGPUBindingInfoType.buffer: {
                             let commandMap = (LayaGL.renderDeviceFactory.createGlobalUniformMap(uniform.name) as WebGPUCommandUniformMap)
                             if (commandMap._hasUniformBuffer) {
                                 let uniformMap = commandMap._idata;
-                                res = `${res}${uniformMapString(uniformMap, uniform.name, uniform.set, binding++, true, new Map()).code}\n`;
+                                res = `${res}${uniformMapString(uniformMap, uniform.name, uniform.set, binding++, true, new Map(), withSetBinding).code}\n`;
                             }
                             break;
                         }
@@ -402,7 +405,9 @@ ${fragmentCode}
 
                             if (!usedTex || usedTex.has(textureName)) {
                                 const textureType = getSamplerTextureType(uniform.texture.sampleType, uniform.texture.viewDimension);
-                                res = `${res}layout(set=${set}, binding=${binding}) uniform ${textureType} ${textureName};\n`;
+                                res = withSetBinding
+                                    ? `${res}layout(set=${set}, binding=${binding}) uniform ${textureType} ${textureName};\n`
+                                    : `${res}uniform ${textureType} ${textureName};\n`;
                             }
                             binding += 2;
                             break;
@@ -416,7 +421,7 @@ ${fragmentCode}
             return res;
         }
 
-        const uniformStr = getUniformDeclaration(uniformMaps);
+        const uniformStr = getUniformDeclaration(uniformMaps, undefined, false);
 
         // // 为 ssbo 声明添加 set binding index
         // const preprocessCode = ssboStrings(ssboBindingMap, computeCode);
@@ -540,7 +545,7 @@ ${fragmentCode}
 
         // 移除 ssob 声明
         computeCode = ssboStrings(ssboBindingMap, computeCode);
-        resCode = getComputeCode(glslVersion, defineStrs, uniformStr, computeCode);
+        resCode = getComputeCode(glslVersion, defineStrs, getUniformDeclaration(uniformMaps), computeCode);
 
         return {
             code: resCode,
@@ -623,7 +628,7 @@ ${attributeDefines}
 `;
 }
 
-function uniformMapString(uniformMap: Map<number, UniformProperty>, name: string, set: number, bindOffset: number, skipTexture: boolean, collectUniforms: Map<string, CollectUniform>) {
+function uniformMapString(uniformMap: Map<number, UniformProperty>, name: string, set: number, bindOffset: number, skipTexture: boolean, collectUniforms: Map<string, CollectUniform>, withSetBinding: boolean = true) {
     let textureUniforms: UniformProperty[] = [];
     let blockUniforms: UniformProperty[] = [];
 
@@ -639,7 +644,9 @@ function uniformMapString(uniformMap: Map<number, UniformProperty>, name: string
     let res = "";
     let binding = bindOffset;
     if (blockUniforms.length > 0) {
-        res = `${res}layout(std140, set=${set}, binding=${binding++}) uniform ${name} {`;
+        res = withSetBinding
+            ? `${res}layout(std140, set=${set}, binding=${binding++}) uniform ${name} {`
+            : `${res}layout(std140) uniform ${name} {`;
 
         for (let uniform of blockUniforms) {
             let uniformName = uniform.propertyName;
