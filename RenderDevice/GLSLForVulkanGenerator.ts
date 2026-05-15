@@ -1,4 +1,3 @@
-import { constants } from "buffer";
 import { Config3D } from "../../../../Config3D";
 import { LayaGL } from "../../../layagl/LayaGL";
 import { RenderParams } from "../../../RenderEngine/RenderEnum/RenderParams";
@@ -260,15 +259,21 @@ ${fragmentCode}
         {
             collectionUniforms.forEach((value, name) => {
                 if (value.set == undefined) {
-                    appendNewUniform = true;
-                    let uniform: UniformProperty = {
-                        id: Shader3D.propertyNameToID(name),
-                        propertyName: name,
-                        uniformtype: value.type,
-                        arrayLength: value.arrayLength || 0
-                    };
+                    /**
+                     * 屏蔽 收集 未注册的 uniform 
+                     * 后续不再支持自动收集未 注册 uniform
+                     */
+                    // appendNewUniform = true;
+                    // let uniform: UniformProperty = {
+                    //     id: Shader3D.propertyNameToID(name),
+                    //     propertyName: name,
+                    //     uniformtype: value.type,
+                    //     arrayLength: value.arrayLength || 0
+                    // };
+                    // materialMap.set(uniform.id, uniform);
 
-                    materialMap.set(uniform.id, uniform);
+                    // 警告， 输出 shader name， sub index， pass index
+                    console.warn(`Shader ${shaderPassName} has uniform ${name} which is not registered in material, and will not be added to bind group automatically.`);
                 }
             });
             if (!uniformMap.has(appendSet)) {
