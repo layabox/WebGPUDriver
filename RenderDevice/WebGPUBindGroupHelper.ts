@@ -321,13 +321,35 @@ export class WebGPUBindGroupHelper {
                     binding: bindingIndex++,
                     name: uniformProperty.propertyName,
                     propertyId: propertyID,
-                    visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT,
+                    visibility: GPUShaderStage.FRAGMENT,
                     type: WebGPUBindingInfoType.storageBuffer,
                     buffer: {
                         type: "storage"
                     }
                 }
                 bindingInfos.push(storageBufferBindInfo);
+            }
+            else if (uniformProperty.uniformtype == ShaderDataType.StorageTexture2D) {
+                let gpuFormat = getWebGPUFormat(uniformProperty.format);
+                let gpuAccess = getWebGPUAccess(uniformProperty.access);
+                let storageTexBindInfo: WebGPUUniformPropertyBindingInfo = {
+                    id: 0,
+                    set: groupID,
+                    binding: bindingIndex++,
+                    name: uniformProperty.propertyName,
+                    propertyId: propertyID,
+                    visibility: gpuAccess == "read-only"
+                        ? (GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT)
+                        : GPUShaderStage.FRAGMENT,
+                    type: WebGPUBindingInfoType.storageTexture,
+                    format: uniformProperty.format,
+                    storageTexture: {
+                        access: gpuAccess,
+                        format: gpuFormat,
+                        viewDimension: WebGPUBindGroupHelper._getTextureType(uniformProperty.uniformtype)
+                    }
+                }
+                bindingInfos.push(storageTexBindInfo);
             }
             else {
                 hasBuffer = true;

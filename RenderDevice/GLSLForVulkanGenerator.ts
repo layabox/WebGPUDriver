@@ -16,7 +16,55 @@ const uniformRegex = /(?:layout\s*\([^)]*\)\s*)?\buniform\s+(?:(lowp|mediump|hig
 
 const uniformBlockRegex = /(?:layout\s*\([^)]*\)\s*)?uniform\s+(\w+)\s*\{([\s\S]*?)\}\s*;/g;
 
+// matches `uniform [precision] [access] image2D <name>;` (storage image declaration).
+// ES 3.00 preprocess does not accept `image2D` type, so we strip these before preprocess and re-inject after.
+const storageImageRegex = /(?:layout\s*\([^)]*\)\s*)?\buniform\s+((?:(?:readonly|writeonly|coherent|volatile|restrict|highp|mediump|lowp)\s+)*)image2D\s+([A-Za-z_]\w*)\s*;/g;
+
 const glFragColorRegex = /gl_FragColor/g;
+
+/**
+ * Strip storage image declarations (`uniform ... image2D ...;`) from a shader
+ * source before it reaches the later `uniformRegex` pass (which would silently
+ * consume them). SSBO blocks are *not* extracted: they survive `glsl300es_preprocess`
+ * (which only macro-expands) and are rewritten in-place via `ssboStrings`.
+ */
+function extractStorageImages(source: string): { stripped: string, images: Map<string, { qualifiers: string }> } {
+    const images = new Map<string, { qualifiers: string }>();
+    const stripped = source.replace(storageImageRegex, (_match, qualifiers, imageName) => {
+        images.set(imageName, { qualifiers: (qualifiers || "").trim() });
+        return "\n";
+    });
+    storageImageRegex.lastIndex = 0;
+    return { stripped, images };
+}
+
+/**
+ * Re-emit storage image declarations with proper layout(format, set, binding).
+ * The user-supplied access qualifier is dropped (we rely on the registered access);
+ * precision qualifiers are preserved.
+ */
+function emitImageDeclarations(
+    images: Map<string, { qualifiers: string }>,
+    imageBindings: Map<string, { set: number, binding: number, format: string, access: GPUStorageTextureAccess }>,
+    shaderName: string
+): string {
+    let res = "";
+    images.forEach((info, imageName) => {
+        const b = imageBindings.get(imageName);
+        if (!b) {
+            console.warn(`Shader ${shaderName}: storage image '${imageName}' is declared in source but not registered in uniform map; ignored.`);
+            return;
+        }
+        const accessKeyword = wgslAccessToGlsl(b.access);
+        const precQuals = info.qualifiers
+            .split(/\s+/)
+            .filter(q => q === "highp" || q === "mediump" || q === "lowp")
+            .join(" ");
+        const precOut = precQuals ? `${precQuals} ` : "";
+        res += `layout(${b.format}, set=${b.set}, binding=${b.binding}) uniform ${accessKeyword} ${precOut}image2D ${imageName};\n`;
+    });
+    return res;
+}
 
 interface CollectUniform {
     samplerType?: GPUTextureSampleType,
@@ -87,6 +135,16 @@ export class GLSLForVulkanGenerator {
 
         let vertexCode = vs.join('\n');
         let fragmentCode = fs.join('\n');
+
+        // Strip storage image declarations from user source before the later
+        // `uniformRegex` pass (which would silently consume them). SSBO blocks
+        // are left in source - `glsl300es_preprocess` only macro-expands so
+        // `buffer { }` survives, and we rewrite layout(set,binding) in-place
+        // via `ssboStrings` (same as compute path).
+        const vsImagesExtract = extractStorageImages(vertexCode);
+        const fsImagesExtract = extractStorageImages(fragmentCode);
+        vertexCode = vsImagesExtract.stripped;
+        fragmentCode = fsImagesExtract.stripped;
 
         const defineStrs = defineString(defMap);
 
@@ -309,7 +367,20 @@ ${fragmentCode}
         vertexCode = vertexCode.replace(/gl_VertexID/g, "gl_VertexIndex");
         fragmentCode = fragmentCode.replace(/gl_VertexID/g, "gl_VertexIndex");
 
-        const uniformStrs = uniformString2(uniformMap, materialMap, useTexArray, collectionUniforms, checkSetNumber, appendSet);
+        // ssboBindings / imageBindings are populated by uniformString2 using the
+        // same local binding counter that drives its own GLSL emission - this is
+        // what the BindGroupLayout's getLayoutInfo will also produce after texture
+        // culling, so layout and shader bindings stay aligned.
+        const ssboBindings = new Map<string, { set: number, binding: number }>();
+        const imageBindings = new Map<string, { set: number, binding: number, format: string, access: GPUStorageTextureAccess }>();
+        const uniformStrs = uniformString2(uniformMap, materialMap, useTexArray, collectionUniforms, checkSetNumber, appendSet, ssboBindings, imageBindings);
+
+        // Rewrite SSBO blocks in-place: prepend layout(std430, set, binding) to user-written buffer blocks.
+        vertexCode = ssboStrings(ssboBindings, vertexCode);
+        fragmentCode = ssboStrings(ssboBindings, fragmentCode);
+        // Re-emit storage image declarations stripped earlier, now with proper layout.
+        const vsStorageStrs = emitImageDeclarations(vsImagesExtract.images, imageBindings, shaderPassName);
+        const fsStorageStrs = emitImageDeclarations(fsImagesExtract.images, imageBindings, shaderPassName);
 
         const glslVersion = "#version 450\n";
 
@@ -321,6 +392,8 @@ ${defineStrs}
 ${attributeStrs}
 
 ${uniformStrs}
+
+${vsStorageStrs}
 
 ${vertexVaryingStrs}
 
@@ -339,6 +412,8 @@ ${additionDefineStrs}
 ${defineStrs}
 
 ${uniformStrs}
+
+${fsStorageStrs}
 
 ${fragmentVaryingStrs}
 
@@ -698,7 +773,16 @@ layout(set=${set}, binding=${binding++}) uniform sampler ${uniform.propertyName}
     }
 }
 
-function uniformString2(uniformSetMap: Map<number, WebGPUUniformPropertyBindingInfo[]>, materialMap: Map<number, UniformProperty>, usedTexSet: Set<string>, collectUniforms: Map<string, CollectUniform>, checkSetNumber: number, appendSet: number) {
+function uniformString2(
+    uniformSetMap: Map<number, WebGPUUniformPropertyBindingInfo[]>,
+    materialMap: Map<number, UniformProperty>,
+    usedTexSet: Set<string>,
+    collectUniforms: Map<string, CollectUniform>,
+    checkSetNumber: number,
+    appendSet: number,
+    ssboBindings?: Map<string, { set: number, binding: number }>,
+    imageBindings?: Map<string, { set: number, binding: number, format: string, access: GPUStorageTextureAccess }>
+) {
     let res = "";
 
     let samplerMap = new Map<string, WebGPUUniformPropertyBindingInfo>();
@@ -709,12 +793,21 @@ function uniformString2(uniformSetMap: Map<number, WebGPUUniformPropertyBindingI
             for (let uniform of value) {
                 switch (uniform.type) {
                     case WebGPUBindingInfoType.storageBuffer:
+                        // record set/binding aligned with this local counter (which is
+                        // what the BindGroupLayout's getLayoutInfo will also see after
+                        // texture culling). DO NOT use uniform.binding here - that value
+                        // is computed pre-cull and may not match the layout entry index.
+                        ssboBindings?.set(uniform.name, { set: uniform.set, binding });
                         binding++;
-                        //TODO
                         break;
                     case WebGPUBindingInfoType.storageTexture:
+                        imageBindings?.set(uniform.name, {
+                            set: uniform.set,
+                            binding,
+                            format: uniform.format ?? "rgba8",
+                            access: uniform.storageTexture.access,
+                        });
                         binding++;
-                        //TODO
                         break;
                     case WebGPUBindingInfoType.buffer:
                         {
