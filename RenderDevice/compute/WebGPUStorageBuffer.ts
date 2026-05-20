@@ -79,8 +79,9 @@ export class WebGPUDeviceBuffer implements IDeviceBuffer, IGPUBuffer {
     }
 
     setDataLength(byteLength: number): void {
-        if (byteLength != this._buffer._size) {
-            LayaGL.statAgent.recordMemoryData(StatElement.M_DeviceBuffer, byteLength - this._buffer._size);
+        const alignedByteLength = (byteLength + 3) & ~3;
+        if (alignedByteLength != this._buffer._size) {
+            LayaGL.statAgent.recordMemoryData(StatElement.M_DeviceBuffer, alignedByteLength - this._buffer._size);
             this._buffer.setDataLength(byteLength);
             this._reSetBindGroupEntry();
         }
@@ -111,6 +112,8 @@ export class WebGPUDeviceBuffer implements IDeviceBuffer, IGPUBuffer {
 
     destroy(): void {
         if (this._buffer) {
+            if (this._buffer._size > 0)
+                LayaGL.statAgent.recordMemoryData(StatElement.M_DeviceBuffer, -this._buffer._size);
             this._buffer.release();
             this._buffer = null;
             LayaGL.statAgent.recordCountData(StatElement.C_DeviceBuffer, -1);

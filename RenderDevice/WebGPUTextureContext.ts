@@ -177,7 +177,7 @@ export class WebGPUTextureContext implements ITextureContext {
         internalTex.format = format;
         internalTex.resource = gpuTexture;
         internalTex._webGPUFormat = gpuTextureFormat;
-        internalTex.gpuMemory = (width * height * depth * pixelByteSize * (generateMipmap ? 1.33333 : 1)) | 0;
+        internalTex.gpuMemory = this._getGPUTextureMemorySize(width, height, depth, dimension, gpuTextureFormat, generateMipmap, pixelByteSize);
         return internalTex;
     }
     async setTexture3DImageData(texture: InternalTexture, source: HTMLImageElement[] | HTMLCanvasElement[] | ImageBitmap[], depth: number, premultiplyAlpha: boolean, invertY: boolean) {
@@ -329,6 +329,27 @@ export class WebGPUTextureContext implements ITextureContext {
             default:
                 return 4;
         }
+    }
+
+    private _getGPUTextureMemorySize(width: number, height: number, depthOrLayers: number, dimension: TextureDimension, format: WebGPUTextureFormat, mipmap: boolean, fallbackPixelByteSize: number): number {
+        try {
+            const block = this._getBlockInformationFromFormat(format);
+            let memory = 0;
+            const levels = mipmap ? ((1 + Math.log2(Math.max(width, height))) | 0) : 1;
+            for (let level = 0; level < levels; level++) {
+                const mipWidth = Math.max(1, width >> level);
+                const mipHeight = Math.max(1, height >> level);
+                const mipDepth = dimension === TextureDimension.Tex3D ? Math.max(1, depthOrLayers >> level) : depthOrLayers;
+                memory += Math.ceil(mipWidth / block.width) * Math.ceil(mipHeight / block.height) * block.length * mipDepth;
+            }
+            return memory;
+        } catch {
+            return (width * height * depthOrLayers * fallbackPixelByteSize * (mipmap ? 1.33333 : 1)) | 0;
+        }
+    }
+
+    private _getGPURenderTextureMemorySize(width: number, height: number, format: WebGPUTextureFormat, mipmap: boolean, fallbackPixelByteSize: number): number {
+        return this._getGPUTextureMemorySize(width, height, 1, TextureDimension.Tex2D, format, mipmap, fallbackPixelByteSize);
     }
 
     private _getGPUTextureFormat(format: TextureFormat, useSRGB: boolean): WebGPUTextureFormat {
@@ -661,7 +682,7 @@ export class WebGPUTextureContext implements ITextureContext {
         internalTex.format = format;
         internalTex.resource = gpuTexture;
         internalTex._webGPUFormat = gpuTextureFormat;
-        internalTex.gpuMemory = (width * height * pixelByteSize * (generateMipmap ? 1.33333 : 1)) | 0;
+        internalTex.gpuMemory = this._getGPUTextureMemorySize(width, height, layerCount, dimension, gpuTextureFormat, generateMipmap, pixelByteSize);
 
         return internalTex;
     }
@@ -1423,7 +1444,7 @@ export class WebGPUTextureContext implements ITextureContext {
         internalRT._textures[0].resource = gpuColorTexture;
         internalRT._textures[0]._webGPUFormat = gpuColorFormat;
         internalRT._textures[0].statisAsRenderTexture();
-        internalRT._textures[0].gpuMemory = (width * height * multiSamples * pixelByteSize * (generateMipmap ? 1.33333 : 1)) | 0;
+        internalRT._textures[0].gpuMemory = this._getGPURenderTextureMemorySize(width, height, gpuColorFormat, generateMipmap, pixelByteSize) * multiSamples;
         if (multiSamples > 1) {
             const gpuColorDescriptor = this._getGPUTextureDescriptor(TextureDimension.Tex2D, width, height, gpuColorFormat, 1, generateMipmap, 1, false);
             gpuColorDescriptor.usage = GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST;
@@ -1433,7 +1454,7 @@ export class WebGPUTextureContext implements ITextureContext {
             internalRT._texturesResolve[0].resource = gpuColorTexture;
             internalRT._texturesResolve[0]._webGPUFormat = gpuColorFormat;
             internalRT._texturesResolve[0].statisAsRenderTexture();
-            internalRT._texturesResolve[0].gpuMemory = (width * height * pixelByteSize * (generateMipmap ? 1.33333 : 1)) | 0;
+            internalRT._texturesResolve[0].gpuMemory = this._getGPURenderTextureMemorySize(width, height, gpuColorFormat, generateMipmap, pixelByteSize);
         }
 
         // if (colorFormat === RenderTargetFormat.DEPTH_16
@@ -1453,8 +1474,22 @@ export class WebGPUTextureContext implements ITextureContext {
             internalRT._depthTexture.resource = gpuDepthTexture;
             internalRT._depthTexture._webGPUFormat = gpuDepthFormat;
             internalRT._depthTexture.statisAsRenderTexture();
-            internalRT._depthTexture.gpuMemory = width * height * multiSamples * pixelByteSize;
+            internalRT._depthTexture.gpuMemory = this._getGPURenderTextureMemorySize(width, height, gpuDepthFormat, false, pixelByteSize) * multiSamples;
         }
+        internalRT._getCacheInfo();
+        return internalRT;
+    }
+
+    createScreenRenderTargetInternal(width: number, height: number, colorFormat: RenderTargetFormat, sRGB: boolean): InternalRenderTarget {
+        const useSRGBExt = this._isSRGBFormat(colorFormat) || (sRGB && this._supportSRGB(colorFormat, false));
+        const pixelByteSize = this._getGPURenderTexturePixelByteSize(colorFormat);
+        const gpuColorFormat = this._getGPURenderTargetFormat(colorFormat, sRGB, false);
+        const internalRT = new WebGPUInternalRT(colorFormat, RenderTargetFormat.None, false, false, 1, useSRGBExt);
+        internalRT._textures.push(new WebGPUInternalTex(width, height, 1, TextureDimension.Tex2D, false, 1, useSRGBExt, 1.0));
+        internalRT._textures[0].format = colorFormat;
+        internalRT._textures[0]._webGPUFormat = gpuColorFormat;
+        internalRT._textures[0].statisAsRenderTexture();
+        internalRT._textures[0].gpuMemory = this._getGPURenderTextureMemorySize(width, height, gpuColorFormat, false, pixelByteSize);
         internalRT._getCacheInfo();
         return internalRT;
     }
@@ -1466,6 +1501,7 @@ export class WebGPUTextureContext implements ITextureContext {
         const internalRT = new WebGPUInternalRT(colorFormat, depthStencilFormat, false, false, 1, sRGB);
         // 用一个代理 InternalTex，复用 arrayTex 资源，但视图在 RenderPass 时按层创建
         internalRT._textures = [arrayTex];
+        internalRT._texturesOwnsResources = false;
         internalRT._texturesResolve = null;
         internalRT._arrayLayerIndex = layer;
         internalRT._getCacheInfo();

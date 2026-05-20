@@ -404,15 +404,21 @@ export class WebGPUInternalTex implements InternalTexture {
         LayaGL.statAgent.recordMemoryData(StatElement.M_AllTexture, -this._gpuMemory + memory);
         if (this._statistics_M_TextureA == StatElement.M_RenderTexture)
             LayaGL.statAgent.recordMemoryData(this._statistics_M_TextureA, -this._gpuMemory + memory);
-        LayaGL.statAgent.recordMemoryData(this._statistics_M_TextureX, -this._gpuMemory + memory);
+        else
+            LayaGL.statAgent.recordMemoryData(this._statistics_M_TextureX, -this._gpuMemory + memory);
     }
 
-    dispose(): void {
+    dispose(destroyResource: boolean = true): void {
         //TODO好像需要延迟删除
+        const resource = this._resource;
         this.gpuMemory = 0;
 
-        this.resource.destroy(); //如果有报错，就需要采取延迟删除措施
-        LayaGL.statAgent.recordCountData(this._statistics_RC_TextureX, -1);
-        LayaGL.statAgent.recordCountData(StatElement.C_AllTexture, -1);
+        if (resource) {
+            if (destroyResource)
+                resource.destroy(); //如果有报错，就需要采取延迟删除措施
+            LayaGL.statAgent.recordCountData(this._statistics_RC_TextureX, -1);
+            LayaGL.statAgent.recordCountData(StatElement.C_AllTexture, -1);
+            this._resource = null;
+        }
     }
 }

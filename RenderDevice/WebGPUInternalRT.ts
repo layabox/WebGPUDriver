@@ -13,10 +13,12 @@ export class WebGPUInternalRT implements InternalRenderTarget {
     _textures: WebGPUInternalTex[];
     _texturesResolve: WebGPUInternalTex[]; //当启用多重采样时，用于解析的纹理
     _depthTexture: WebGPUInternalTex;
+    _texturesOwnsResources: boolean = true;
     colorFormat: RenderTargetFormat;
     depthStencilFormat: RenderTargetFormat;
     isSRGB: boolean = false;
     gpuMemory: number = 0;
+    private _disposed: boolean = false;
     private _stateCacheKey: string = '';
     stateCacheID: number;
 
@@ -78,19 +80,25 @@ export class WebGPUInternalRT implements InternalRenderTarget {
         }
     }
 
-    dispose(): void {
+    dispose(destroyResource: boolean = true): void {
+        if (this._disposed)
+            return;
+        this._disposed = true;
+
         if (this._textures) {
-            for (let i = this._textures.length - 1; i > -1; i--)
-                this._textures[i].dispose();
+            if (this._texturesOwnsResources) {
+                for (let i = this._textures.length - 1; i > -1; i--)
+                    this._textures[i].dispose(destroyResource);
+            }
             this._textures.length = 0;
         }
         if (this._texturesResolve) {
             for (let i = this._texturesResolve.length - 1; i > -1; i--)
-                this._texturesResolve[i].dispose();
+                this._texturesResolve[i].dispose(destroyResource);
             this._texturesResolve.length = 0;
         }
         if (this._depthTexture) {
-            this._depthTexture.dispose();
+            this._depthTexture.dispose(destroyResource);
             this._depthTexture = null;
         }
         LayaGL.statAgent.recordCountData(StatElement.C_RenderTexture, -1);

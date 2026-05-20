@@ -399,10 +399,12 @@ export class WebGPURenderEngine extends EventDispatcher implements IRenderEngine
      * 创建屏幕渲染目标
      */
     private _createScreenRT() {
+        if (this._screenRT) {
+            this._screenRT.dispose(false);
+        }
         this._screenRT =
-            this._textureContext.createRenderTargetInternal
-                (this._canvas.width, this._canvas.height, RenderTargetFormat.R8G8B8A8,
-                    RenderTargetFormat.None, false, false, 1, false) as WebGPUInternalRT;
+            this._textureContext.createScreenRenderTargetInternal
+                (this._canvas.width, this._canvas.height, RenderTargetFormat.R8G8B8A8, false) as WebGPUInternalRT;
         this._screenResized = true;
     }
 

@@ -23,8 +23,6 @@ export class WebGPUBuffer {
         this._size = roundUp(byteSize, 4);
         this._usage = usage;
         this._mappedAtCreation = mappedAtCreation;
-        if (this._size > 0)
-            this._create();
         if (usage & GPUBufferUsage.STORAGE) {
             this._isStorageBuffer = true;
         }
@@ -45,13 +43,16 @@ export class WebGPUBuffer {
             this._statistics_RC_Buffer = StatElement.C_VertexBuffer;
             this._statistics_BufferUpload = StatElement.CT_GeometryBufferUploadCount;
         }
+        if (this._size > 0)
+            this._create();
 
     }
 
     private _memorychange(bytelength: number) {
         LayaGL.statAgent.recordMemoryData(StatElement.M_GPUMemory, bytelength);
         LayaGL.statAgent.recordMemoryData(StatElement.M_GPUBuffer, bytelength);
-        LayaGL.statAgent.recordMemoryData(this._statistics_M_Buffer, bytelength);
+        if (this._statistics_M_Buffer != null)
+            LayaGL.statAgent.recordMemoryData(this._statistics_M_Buffer, bytelength);
     }
 
     /**
@@ -75,7 +76,8 @@ export class WebGPUBuffer {
         this._isCreate = true;
         this._memorychange(this._size);
         LayaGL.statAgent.recordCountData(StatElement.C_GPUBuffer, 1);
-        LayaGL.statAgent.recordCountData(this._statistics_RC_Buffer, 1);
+        if (this._statistics_RC_Buffer != null)
+            LayaGL.statAgent.recordCountData(this._statistics_RC_Buffer, 1);
     }
 
     setData(srcData: ArrayBuffer | ArrayBufferView, srcOffset: number) {
@@ -211,7 +213,8 @@ export class WebGPUBuffer {
             this._memorychange(-this._size);
             this._size = 0;
             LayaGL.statAgent.recordCountData(StatElement.C_GPUBuffer, -1);
-            LayaGL.statAgent.recordCountData(this._statistics_RC_Buffer, -1);
+            if (this._statistics_RC_Buffer != null)
+                LayaGL.statAgent.recordCountData(this._statistics_RC_Buffer, -1);
         }
     }
 
