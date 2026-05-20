@@ -191,21 +191,24 @@ export class WebGPUDepthStencilState {
             depthBiasClamp = 0;
         }
 
-        let depthState = (depthWrite ? 1 : 0) + (depthTest << 1) + ((depthBias ? 1 : 0) << 4);
-
-        let depthStateKey = `${depthState}_${depthBiasConstant}_${depthBiasSlopeScale}_${depthBiasClamp}`;
+        //直接用分隔符拼接各字段，不做位压缩：
+        //depthTest是CompareFunction（取值0~8，需4位），位压缩时与depthBias、stencil各字段的位段会相互重叠，导致不同状态生成相同的缓存键。
+        let depthStateKey = `${depthWrite ? 1 : 0}_${depthTest}_${depthBias ? 1 : 0}_${depthBiasConstant}_${depthBiasSlopeScale}_${depthBiasClamp}`;
 
         let stencilEnable = depthStencilParam.stencilEnable;
-        let stencilTest = depthStencilParam.stencilTest;
-        let stencilWrite = depthStencilParam.stencilWrite;
-        let stencilRef = depthStencilParam.stencilRef;
-        let stencilReadMask = depthStencilParam.stencilReadMask;
-        let stencilWriteMask = depthStencilParam.stencilWriteMask;
-        let stencilOp = depthStencilParam.stencilOp;
 
-        let stencilState = stencilEnable ? 1 : 0 + (stencilTest << 1) + ((stencilWrite ? 1 : 0) << 4) + (stencilOp.x << 5) + (stencilOp.y << 8) + (stencilOp.z << 11);
-        let stencilState2 = stencilRef & 0xff + ((stencilReadMask & 0xff) << 8) + ((stencilWriteMask & 0xff) << 16);
-        let stencilStateKey = `${stencilState}_${stencilState2}`;
+        let stencilStateKey: string;
+        if (stencilEnable) {
+            let stencilTest = depthStencilParam.stencilTest;
+            let stencilWrite = depthStencilParam.stencilWrite;
+            let stencilRef = depthStencilParam.stencilRef;
+            let stencilReadMask = depthStencilParam.stencilReadMask;
+            let stencilWriteMask = depthStencilParam.stencilWriteMask;
+            let stencilOp = depthStencilParam.stencilOp;
+            stencilStateKey = `1_${stencilTest}_${stencilWrite ? 1 : 0}_${stencilRef}_${stencilReadMask}_${stencilWriteMask}_${stencilOp.x}_${stencilOp.y}_${stencilOp.z}`;
+        } else {
+            stencilStateKey = '0';
+        }
 
         return `${depthStateKey}|${stencilStateKey}`;
     }
@@ -265,15 +268,22 @@ export class WebGPUDepthStencilState {
             case CompareFunction.Always:
                 stateDepthCompare = "always";
                 break;
+            case CompareFunction.Off:
+                //深度测试关闭：等价于始终通过且不写深度（与WebGL中禁用GL_DEPTH_TEST一致）
+                stateDepthCompare = "always";
+                break;
             default:
                 stateDepthCompare = "less";
                 break;
         }
 
+        //深度测试关闭时，深度缓冲不应被写入（否则会污染RT复用时的深度数据）
+        const depthTestOff = depthStencilParam.depthTest === CompareFunction.Off;
+
         const state: GPUDepthStencilState = {
             format: stateFormat,
             depthCompare: stateDepthCompare,
-            depthWriteEnabled: depthStencilParam.depthWrite,
+            depthWriteEnabled: depthTestOff ? false : depthStencilParam.depthWrite,
         };
 
         if (depthStencilParam.depthWrite && depthStencilParam.depthBias) {
