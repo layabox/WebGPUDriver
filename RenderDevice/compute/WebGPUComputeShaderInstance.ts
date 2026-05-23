@@ -84,7 +84,7 @@ export class WebGPUComputeShaderInstance implements IComputeShader {
         let spriv = new Uint8Array(spvRes.spirv.buffer, spvRes.spirv.byteOffset, spvRes.spirv.byteLength);
 
         let wgls = engine.shaderCompiler.naga.spirv_to_wgsl(spriv, false);
-        if (engine.wgslLanguageFeatures?.has("readonly_and_readwrite_storage_textures")) {
+        if (engine.wgslLanguageFeatures?.has?.("readonly_and_readwrite_storage_textures")) {
             wgls = "requires readonly_and_readwrite_storage_textures;\n\n" + wgls;
         }
 
