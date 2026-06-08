@@ -41,14 +41,6 @@ export class WebGPURenderContext2D implements IRenderContext2D {
 
     private _passData: WebGPUShaderData;
 
-    private _offscreenX: number = 0;
-
-    private _offscreenY: number = 0;
-
-    private _offscreenWidth: number;
-
-    private _offscreenHeight: number;
-
     private _needClearColor: boolean;
 
     private _needStart: boolean = true;
@@ -97,7 +89,12 @@ export class WebGPURenderContext2D implements IRenderContext2D {
         this._viewport = new Viewport();
     }
     getOffscreenView(out: Vector4): void {
-        out.setValue(this._offscreenX, this._offscreenY, this._offscreenWidth, this._offscreenHeight);
+        out.setValue(
+            this._viewport.x,
+            this._viewport.y,
+            this._viewport.width,
+            this._viewport.height,
+        )
     }
 
     //全局组合生成的id
@@ -112,7 +109,8 @@ export class WebGPURenderContext2D implements IRenderContext2D {
     }
 
     private _getPassCacheKey() {
-        let key: string = `${this.passData ? this.passData._id : -1},+${this._destRT == WebGPURenderEngine._instance._screenRT ? 0 : 1}`;
+        const returnGamma = !(this._destRT) || this._destRT._textures[0].gammaCorrection != 1 || this._destRT == WebGPURenderEngine._instance._screenRT;
+        let key: string = `${this.passData ? this.passData._id : -1},${this._destRT == WebGPURenderEngine._instance._screenRT ? 0 : 1},${this.invertY ? 1 : 0},${returnGamma ? 1 : 0}`;
         this._curRenderGlobalKey = this.globalComkeyToID(key);
         let pipelineLayout = this._getRenderPipeLine();
         if (!this._globalRendercacheInfoMap.has(this._curRenderGlobalKey)) {
@@ -262,10 +260,11 @@ export class WebGPURenderContext2D implements IRenderContext2D {
     }
 
     setOffscreenView(width: number, height: number, x: number = 0, y: number = 0): void {
-        this._offscreenWidth = width;
-        this._offscreenHeight = height;
-        this._offscreenX = x;
-        this._offscreenY = y;
+        // this._offscreenWidth = width;
+        // this._offscreenHeight = height;
+        // this._offscreenX = x;
+        // this._offscreenY = y;
+        this._viewport.set(x, y, width, height);
     }
 
     setRenderTarget(value: WebGPUInternalRT, clear: boolean, clearColor: Color): void {
@@ -294,7 +293,7 @@ export class WebGPURenderContext2D implements IRenderContext2D {
             rt = engine._screenRT;
         }
         let tex = rt._textures[0];
-        this._viewport.set(0, 0, tex.width, tex.height);
+        // this._viewport.set(0, 0, tex.width, tex.height);
     }
 
     drawRenderElementOne(node: WebGPURenderElement2D): void {

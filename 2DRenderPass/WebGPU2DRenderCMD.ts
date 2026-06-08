@@ -3,11 +3,13 @@ import { Vector4 } from "../../../maths/Vector4";
 import { Viewport } from "../../../maths/Viewport";
 import { Shader3D } from "../../../RenderEngine/RenderShader/Shader3D";
 import { ShaderDefines2D } from "../../../webgl/shader/d2/ShaderDefines2D";
+import { RenderState2D } from "../../../webgl/utils/RenderState2D";
 import { SetRendertarget2DCMD, Draw2DElementCMD, Blit2DQuadCMD } from "../../DriverDesign/2DRenderPass/IRender2DCMD";
 import { IRenderContext2D } from "../../DriverDesign/2DRenderPass/IRenderContext2D";
 import { IRenderElement2D } from "../../DriverDesign/2DRenderPass/IRenderElement2D";
 import { InternalTexture } from "../../DriverDesign/RenderDevice/InternalTexture";
 import { RenderCMDType } from "../../DriverDesign/RenderDevice/IRenderCMD";
+import { ShaderDefine } from "../../RenderModuleData/Design/ShaderDefine";
 import { WebGPUInternalRT } from "../RenderDevice/WebGPUInternalRT";
 import { WebGPURenderEngine } from "../RenderDevice/WebGPURenderEngine";
 import { WebGPURenderContext2D } from "./WebGPURenderContext2D";
@@ -28,6 +30,9 @@ export class WebGPUSetRendertarget2DCMD extends SetRendertarget2DCMD {
         else {
             context.invertY = false;
         };
+        let targetHeight = this.rt ? this.size.y : RenderState2D.height;
+        let vpY = !context.invertY ? this.viewportY : targetHeight - this.viewportY - this.size.y;
+        context.setOffscreenView(this.size.x, this.size.y, this.viewportX, vpY);
         context.setRenderTarget(this.rt, this.clearColor, this.clearColorValue);
         context.passData.setVector2(ShaderDefines2D.UNIFORM_SIZE, this.size);
     }
@@ -61,10 +66,13 @@ export class WebGPUBlit2DQuadCMD extends Blit2DQuadCMD {
     static SCREENTEXTUREOFFSETSCALE_ID: number;
     static MAINTEXTURE_TEXELSIZE_ID: number;
 
+    static GammaCorrect: ShaderDefine;
+
     static __init__() {
         WebGPUBlit2DQuadCMD.SCREENTEXTURE_ID = Shader3D.propertyNameToID("u_MainTex");
         WebGPUBlit2DQuadCMD.SCREENTEXTUREOFFSETSCALE_ID = Shader3D.propertyNameToID("u_OffsetScale");
         WebGPUBlit2DQuadCMD.MAINTEXTURE_TEXELSIZE_ID = Shader3D.propertyNameToID("u_MainTex_TexelSize");
+        WebGPUBlit2DQuadCMD.GammaCorrect = Shader3D.getDefineByName("GAMMACORRECT");
     }
 
     private _sourceTexelSize: Vector4;
@@ -88,6 +96,22 @@ export class WebGPUBlit2DQuadCMD extends Blit2DQuadCMD {
     }
 
     apply(context: WebGPURenderContext2D): void {
+        let dest = this._dest || context._destRT;
+        if (this._dest && context._destRT !== this._dest) {
+            let targetTexture = this._dest._textures[0];
+            context.invertY = WebGPURenderEngine._instance._screenInvertY;
+            context.setOffscreenView(targetTexture.width, targetTexture.height, 0, 0);
+        }
+        if (dest && dest._textures[0].gammaCorrection != 1) {
+            this.element.materialShaderData.addDefine(WebGPUBlit2DQuadCMD.GammaCorrect);
+        } else {
+            this.element.materialShaderData.removeDefine(WebGPUBlit2DQuadCMD.GammaCorrect);
+        }
+
+        if (!dest) {
+            context.invertY = false;
+        }
+
         this.element.materialShaderData._setInternalTexture(WebGPUBlit2DQuadCMD.SCREENTEXTURE_ID, this._source);
         this.element.materialShaderData.setVector(WebGPUBlit2DQuadCMD.SCREENTEXTUREOFFSETSCALE_ID, this._offsetScale);
         this.element.materialShaderData.setVector(WebGPUBlit2DQuadCMD.MAINTEXTURE_TEXELSIZE_ID, this._sourceTexelSize);
