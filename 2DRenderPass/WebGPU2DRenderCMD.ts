@@ -102,7 +102,7 @@ export class WebGPUBlit2DQuadCMD extends Blit2DQuadCMD {
             context.invertY = WebGPURenderEngine._instance._screenInvertY;
             context.setOffscreenView(targetTexture.width, targetTexture.height, 0, 0);
         }
-        if (dest && dest._textures[0].gammaCorrection != 1) {
+        if (!dest || dest._textures[0].gammaCorrection != 1) {
             this.element.materialShaderData.addDefine(WebGPUBlit2DQuadCMD.GammaCorrect);
         } else {
             this.element.materialShaderData.removeDefine(WebGPUBlit2DQuadCMD.GammaCorrect);
