@@ -13,6 +13,11 @@ import { WebGPUUniformBufferBase } from "./WebGPUUniform/WebGPUUniformBufferBase
 
 const empthArray: string[] = [];
 
+//getBindGroup 复用缓冲：避免每次调用都为 texRefs 分配对象，仅在真正重建 bindGroup 时才快照
+const _scratchTex: WebGPUInternalTex[] = [];
+const _scratchVer: number[] = [];
+let _scratchN = 0;
+
 export class WebGPUBindGroupLayoutInfo {
 
     private static _idCounter: number = 0;
@@ -49,8 +54,20 @@ export class WebGPUBindGroup {
 
     gpuRS: GPUBindGroup;
 
+    /** 建缓存时用到的纹理及其当时的 resourceVersion；命中时据此判断底层是否已更换/销毁 */
+    texRefs: { tex: WebGPUInternalTex, ver: number }[] = [];
+
     constructor(info: WebGPUBindGroupLayoutInfo) {
         this.info = info;
+    }
+
+    /** 缓存条目是否仍有效：所引用的纹理底层都没被换过/销毁过 */
+    isValid(): boolean {
+        for (let i = 0; i < this.texRefs.length; i++) {
+            if (this.texRefs[i].tex.resourceVersion !== this.texRefs[i].ver)
+                return false;
+        }
+        return true;
     }
 
 }
@@ -252,6 +269,8 @@ export class WebGPUBindGroupCache {
 
         let entries: GPUBindGroupEntry[] = [];
 
+        _scratchN = 0; //复位 texRefs 复用缓冲
+
         let tempTex: Map<number, WebGPUInternalTex> = new Map();
 
         info.entries.forEach((layoutEntry, index) => {
@@ -276,15 +295,20 @@ export class WebGPUBindGroupCache {
                 entries.push(entry);
             }
             else if (layoutEntry.texture) {
-                let texture = value as WebGPUInternalTex;
+                const origTex = value as WebGPUInternalTex;
+                let texture = origTex;
 
-                if (!texture) {
+                //③ 纹理未绑定 / 底层已被销毁（resource 为空）→ 退化为默认白纹理，避免取空 view 崩溃
+                if (!texture || !texture.resource) {
                     texture = getDefaultTexture(layoutEntry.texture);
                     tempTex.set(propertyID, texture);
                 }
                 let textureView = texture.getTextureView();
 
                 cacheKey += `_${texture.globalId}`;
+
+                //记录原始 wrapper 的版本（而非替换后的默认纹理），以便池化 wrapper 复活时能校验到（写入复用缓冲，不分配）
+                if (origTex) { _scratchTex[_scratchN] = origTex; _scratchVer[_scratchN] = origTex.resourceVersion; _scratchN++; }
 
                 let entry: GPUBindGroupEntry = {
                     binding: layoutEntry.binding,
@@ -316,6 +340,8 @@ export class WebGPUBindGroupCache {
 
                 cacheKey += `_${texture.globalId}`;
 
+                if (texture) { _scratchTex[_scratchN] = texture; _scratchVer[_scratchN] = texture.resourceVersion; _scratchN++; }
+
                 let entry: GPUBindGroupEntry = {
                     binding: layoutEntry.binding,
                     resource: texture.getTextureView()
@@ -330,7 +356,10 @@ export class WebGPUBindGroupCache {
         tempTex.clear();
 
         if (this.bindGroupCache.has(cacheKey)) {
-            return this.bindGroupCache.get(cacheKey);
+            const cached = this.bindGroupCache.get(cacheKey);
+            //命中后校验：所引用纹理的底层未更换/销毁才复用；失效则落到下面重建并用同一 key 覆盖（Map 不增长）
+            if (cached.isValid())
+                return cached;
         }
 
         let descriptor: GPUBindGroupDescriptor = {
@@ -345,6 +374,10 @@ export class WebGPUBindGroupCache {
         let res = new WebGPUBindGroup(info);
         res.gpuRS = bindGroup;
         res.layout = layout;
+        //仅在此处（重建）才把复用缓冲快照成数组，命中缓存的常见路径零分配
+        const refs: { tex: WebGPUInternalTex, ver: number }[] = [];
+        for (let i = 0; i < _scratchN; i++) refs.push({ tex: _scratchTex[i], ver: _scratchVer[i] });
+        res.texRefs = refs;
 
         this.bindGroupCache.set(cacheKey, res);
 
@@ -367,11 +400,11 @@ function getDefaultTexture(layout: GPUTextureBindingLayout) {
         case "1d":
             return null;
         case "2d":
-            return Texture2D.whiteTexture._texture as WebGPUInternalTex;
+            return Texture2D.whiteTexture ? Texture2D.whiteTexture._texture as WebGPUInternalTex : null;
         case "2d-array":
             return Texture2DArray.defaultTexture?._texture as WebGPUInternalTex;
         case "cube":
-            return TextureCube.whiteTexture._texture as WebGPUInternalTex;
+            return TextureCube.whiteTexture ? TextureCube.whiteTexture._texture as WebGPUInternalTex : null;
         case "cube-array":
         case "3d":
         default:

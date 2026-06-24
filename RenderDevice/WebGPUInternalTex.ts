@@ -21,6 +21,8 @@ export class WebGPUInternalTex implements InternalTexture {
         return this._resource;
     }
     public set resource(value: GPUTexture) {
+        //是否为“原地更换底层资源”：排除首次创建(old=null)与重复赋同值，避免 swapchain 每帧赋值时空跑通知
+        const isSwap = !!this._resource && this._resource !== value;
         if (!this._resource) {
             LayaGL.statAgent.recordCountData(this._statistics_RC_TextureX, 1);
             LayaGL.statAgent.recordCountData(StatElement.C_AllTexture, 1);
@@ -31,6 +33,13 @@ export class WebGPUInternalTex implements InternalTexture {
         this.attachmentView = null;
 
         this.getTextureView();
+
+        if (isSwap) {
+            //底层换了：版本自增让 bindGroupCache 命中校验失效；通知用我的材质弄脏 flag → 下一帧重建 bindGroup
+            this.resourceVersion++;
+            //无材质引用时（如 swapchain RT 每帧赋值）跳过通知，避免空跑
+            if (this.shaderDatas.size > 0) this._onStateChange();
+        }
     }
     dimension: TextureDimension;
     width: number;
@@ -56,6 +65,9 @@ export class WebGPUInternalTex implements InternalTexture {
 
     globalId: number = WebGPUInternalTex._idCounter++;
     objectName: string = 'WebGPUInternalTex';
+
+    /** 底层 GPUTexture 每次更换/销毁时自增，用于 bindGroupCache 命中时校验是否失效 */
+    resourceVersion: number = 0;
 
     /** @internal */
     shaderDatas: Map<WebGPUShaderData, number> = new Map();
@@ -419,6 +431,9 @@ export class WebGPUInternalTex implements InternalTexture {
             LayaGL.statAgent.recordCountData(this._statistics_RC_TextureX, -1);
             LayaGL.statAgent.recordCountData(StatElement.C_AllTexture, -1);
             this._resource = null;
+            //底层已销毁：版本自增 + 通知用我的材质重建 bindGroup，避免悬空 view 被继续采样（马赛克/UAF）
+            this.resourceVersion++;
+            if (this.shaderDatas.size > 0) this._onStateChange();
         }
     }
 }

@@ -767,7 +767,7 @@ export class WebGPUShaderData extends ShaderData {
         if (bindgroupMap && bindgroupMap.length > 0) {
             for (var i = 0; i < bindgroupMap.length; i++) {
                 let bidngroupMap = this._BindGroupFlagMap.get(bindgroupMap[i])
-                bidngroupMap.forEach(value => {
+                bidngroupMap && bidngroupMap.forEach(value => {
                     value.setValue(Stat.loopCount, WebGPURenderEngine._instance._framePassCount);
                 });
             }
@@ -782,7 +782,7 @@ export class WebGPUShaderData extends ShaderData {
         if (bindgroupMap && bindgroupMap.length > 0) {
             for (var i = 0; i < bindgroupMap.length; i++) {
                 let bidngroupMap = this._BindGroupFlagMap.get(bindgroupMap[i])
-                bidngroupMap.forEach(value => {
+                bidngroupMap && bidngroupMap.forEach(value => {
                     value.setValue(Stat.loopCount, WebGPURenderEngine._instance._framePassCount);
                 });
             }
@@ -802,7 +802,7 @@ export class WebGPUShaderData extends ShaderData {
             if (bindgroupMap && bindgroupMap.length > 0) {
                 for (var i = 0; i < bindgroupMap.length; i++) {
                     let bidngroupMap = this._BindGroupLayoutFlagMap.get(bindgroupMap[i])
-                    bidngroupMap.forEach(value => {
+                    bidngroupMap && bidngroupMap.forEach(value => {
                         value.setValue(Stat.loopCount, WebGPURenderEngine._instance._framePassCount);
                     });
                 }
@@ -962,6 +962,9 @@ export class WebGPUShaderData extends ShaderData {
                 this._data[index]._removeReference();
             if (this._data[index] instanceof WebGPUDeviceBuffer)
                 this._data[index]._removeCacheShaderData(this);
+            //解除纹理对本 shaderData 的反向登记，避免清理后在 shaderDatas 残留死引用（_onStateChange 会遍历它）
+            if (this._data[index] instanceof WebGPUInternalTex)
+                (this._data[index] as WebGPUInternalTex).shaderDatas.delete(this);
         }
 
         this._data = {};
