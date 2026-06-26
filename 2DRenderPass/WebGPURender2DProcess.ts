@@ -1,4 +1,5 @@
 import { Laya } from "../../../../Laya";
+import { ITransform2DMemoryFactory } from "../../../display/transform2d/ITransform2DMemory";
 import { LayaGL } from "../../../layagl/LayaGL";
 import { I2DRenderPassFactory } from "../../DriverDesign/2DRenderPass/I2DRenderPassFactory";
 import { Blit2DQuadCMD, Draw2DElementCMD, SetRendertarget2DCMD } from "../../DriverDesign/2DRenderPass/IRender2DCMD";
@@ -19,8 +20,12 @@ import { WebGPUBlit2DQuadCMD, WebGPUDraw2DElementCMD, WebGPUSetRendertarget2DCMD
 import { WebGPUPrimitiveRenderElement2D } from "./WebGPUPrimitiveRenderElement2D";
 import { WebGPURenderContext2D } from "./WebGPURenderContext2D";
 import { WebGPURenderElement2D } from "./WebGPURenderElement2D";
+import { WebTransform2DMemoryFactory } from "../../RenderModuleData/WebModuleData/2D/WebTransform2DMemoryFactory";
 
 export class WebGPURender2DProcess implements I2DRenderPassFactory {
+    createTransform2DMemoryFactory(): ITransform2DMemoryFactory {
+        return new WebTransform2DMemoryFactory();
+    }
     createEmptyRenderDataHandle(): IRender2DDataHandle {
         return new WebEmptyRender2DDataHandle();
     }
