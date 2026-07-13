@@ -1,5 +1,4 @@
 import { Laya } from "../../../../Laya";
-import { ITransform2DMemoryFactory } from "../../../display/transform2d/ITransform2DMemory";
 import { LayaGL } from "../../../layagl/LayaGL";
 import { I2DRenderPassFactory } from "../../DriverDesign/2DRenderPass/I2DRenderPassFactory";
 import { Blit2DQuadCMD, Draw2DElementCMD, SetRendertarget2DCMD } from "../../DriverDesign/2DRenderPass/IRender2DCMD";
