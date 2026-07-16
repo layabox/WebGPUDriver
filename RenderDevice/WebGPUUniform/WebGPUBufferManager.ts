@@ -17,6 +17,7 @@ export class WebGPUBufferManager extends UniformBufferManager {
      * 销毁
      */
     destroy() {
+        super.destroy();
         return false;
     }
 
@@ -45,14 +46,5 @@ export class WebGPUBufferManager extends UniformBufferManager {
         LayaGL.statAgent.recordCTData(StatElement.CT_UBOBufferUploadCount, 1);
         LayaGL.statAgent.recordCTData(StatElement.CT_UBOBufferUploadMemory, size / 1048576);
         LayaGL.statAgent.recordCTData(StatElement.CT_BufferUploadCount, 1);
-    }
-
-    /**
-     * 统计GPU内存使用量
-     * @param bytes 字节
-     */
-    statisGPUMemory(bytes: number) {
-        super.statisGPUMemory(bytes);
-
     }
 }

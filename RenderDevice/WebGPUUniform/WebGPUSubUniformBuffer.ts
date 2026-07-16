@@ -1,7 +1,6 @@
 import { Shader3D } from "../../../../RenderEngine/RenderShader/Shader3D";
 import { UniformProperty } from "../../../DriverDesign/RenderDevice/CommandUniformMap";
 import { IUniformBufferUser } from "../../../DriverDesign/RenderDevice/UniformBufferManager/IUniformBufferUser";
-import { UniformBufferAlone } from "../../../DriverDesign/RenderDevice/UniformBufferManager/UniformBufferAlone";
 import { UniformBufferBlock } from "../../../DriverDesign/RenderDevice/UniformBufferManager/UniformBufferBlock";
 import { WebGPURenderEngine } from "../WebGPURenderEngine";
 import { WebGPUShaderData } from "../WebGPUShaderData";
@@ -12,8 +11,6 @@ import { WebGPUUniformBufferBase, WebGPUUniformBufferDescriptor } from "./WebGPU
 export class WebGPUSubUniformBuffer extends WebGPUUniformBufferBase implements IUniformBufferUser {
 
     bufferBlock: UniformBufferBlock;
-
-    bufferAlone: UniformBufferAlone;
 
     manager: WebGPUBufferManager;
 
