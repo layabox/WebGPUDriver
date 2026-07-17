@@ -5,11 +5,11 @@ import { Blit2DQuadCMD, Draw2DElementCMD, SetRendertarget2DCMD } from "../../Dri
 import { IRenderContext2D } from "../../DriverDesign/2DRenderPass/IRenderContext2D";
 import { IPrimitiveRenderElement2D, IRenderElement2D } from "../../DriverDesign/2DRenderPass/IRenderElement2D";
 import { SetRenderDataCMD, SetShaderDefineCMD } from "../../DriverDesign/RenderDevice/IRenderCMD";
-import { I2DPrimitiveDataHandle, I2DBaseRenderDataHandle, IMesh2DRenderDataHandle, I2DGlobalRenderData, ISpineRenderDataHandle, IRender2DDataHandle, I2DGraphicIndexDataView, I2DGraphicVertexDataView, I2DGraphicWholeBuffer, IGraphics2DBufferBlock, IGraphics2DVertexBlock } from "../../RenderModuleData/Design/2D/IRender2DDataHandle";
+import { I2DPrimitiveDataHandle, I2DBaseRenderDataHandle, IMesh2DRenderDataHandle, I2DGlobalRenderData, ISpineRenderDataHandle, IRender2DDataHandle, IGraphicsOp2DFactory} from "../../RenderModuleData/Design/2D/IRender2DDataHandle";
 import { IRender2DPass, IRender2DPassManager } from "../../RenderModuleData/Design/2D/IRender2DPass";
 import { IRenderStruct2D } from "../../RenderModuleData/Design/2D/IRenderStruct2D";
 import { WebRender2DPass, WebRender2DPassManager } from "../../RenderModuleData/WebModuleData/2D/WebRender2DPass";
-import { Web2DBaseRenderDataHandle, WebEmptyRender2DDataHandle, WebGraphics2DBufferBlock, WebGraphics2DVertexBlock, WebMesh2DRenderDataHandle, WebPrimitiveDataHandle, WebSpineRenderDataHandle } from "../../RenderModuleData/WebModuleData/2D/WebRenderDataHandle";
+import { Web2DBaseRenderDataHandle, WebEmptyRender2DDataHandle , WebMesh2DRenderDataHandle, WebPrimitiveDataHandle, WebSpineRenderDataHandle } from "../../RenderModuleData/WebModuleData/2D/WebRenderDataHandle";
 import { WebGlobalRenderData, WebRenderStruct2D } from "../../RenderModuleData/WebModuleData/2D/WebRenderStruct2D";
 import { WebGPUSetRenderData } from "../RenderDevice/WebGPUSetRenderData";
 import { WebGPUSetShaderDefine } from "../RenderDevice/WebGPUSetShaderDefine";
@@ -19,30 +19,14 @@ import { WebGPURenderContext2D } from "./WebGPURenderContext2D";
 import { WebGPURenderElement2D } from "./WebGPURenderElement2D";
 import { ITransform2DMemoryFactory } from "../../../display/transform2d/ITransform2DMemory";
 import { WebTransform2DMemoryFactory } from "../../RenderModuleData/WebModuleData/2D/WebTransform2DMemoryFactory";
-import { Web2DGraphic2DIndexDataView, Web2DGraphic2DVertexDataView } from "../../RenderModuleData/WebModuleData/2D/Web2DGraphic2DBufferDataView";
-import { Web2DGraphicsIndexBuffer, Web2DGraphicsVertexBuffer } from "../../RenderModuleData/WebModuleData/2D/Web2DGraphic2DBuffer";
+import { WebGraphicsOp2DFactory } from "../../RenderModuleData/WebModuleData/2D/WebGraphicsOp2DFactory";
 
 export class WebGPURender2DProcess implements I2DRenderPassFactory {
+    createGraphicsOp2DFactory(): IGraphicsOp2DFactory {
+        throw new WebGraphicsOp2DFactory();
+    }
     createStencilMaskElement2D?(): IRenderElement2D {
         throw new Error("Method not implemented.");
-    }
-    createGraphic2DBufferBlock(): IGraphics2DBufferBlock {
-        return new WebGraphics2DBufferBlock();
-    }
-    createGraphic2DVertexBlock(): IGraphics2DVertexBlock {
-        return new WebGraphics2DVertexBlock()
-    }
-    create2DGraphicVertexDataView(wholeBuffer: I2DGraphicWholeBuffer, elementOffset: number, elementSize: number, stride: number): I2DGraphicVertexDataView {
-        return new Web2DGraphic2DVertexDataView(wholeBuffer as Web2DGraphicsVertexBuffer, elementOffset, elementSize, stride);
-    }
-    create2DGraphicIndexDataView(wholeBuffer: I2DGraphicWholeBuffer, elementSize: number): I2DGraphicIndexDataView {
-        return new Web2DGraphic2DIndexDataView(wholeBuffer as Web2DGraphicsIndexBuffer, elementSize);
-    }
-    create2DGraphicVertexBuffer(): I2DGraphicWholeBuffer {
-        return new Web2DGraphicsVertexBuffer();
-    }
-    create2DGraphicIndexBuffer(): I2DGraphicWholeBuffer {
-        return new Web2DGraphicsIndexBuffer();
     }
     createTransform2DMemoryFactory(): ITransform2DMemoryFactory {
         return new WebTransform2DMemoryFactory();
