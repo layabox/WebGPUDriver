@@ -1,6 +1,7 @@
 import { Shader3D } from "../../../../RenderEngine/RenderShader/Shader3D";
 import { UniformProperty } from "../../../DriverDesign/RenderDevice/CommandUniformMap";
 import { IUniformBufferUser } from "../../../DriverDesign/RenderDevice/UniformBufferManager/IUniformBufferUser";
+import { UniformBufferAlone } from "../../../DriverDesign/RenderDevice/UniformBufferManager/UniformBufferAlone";
 import { UniformBufferBlock } from "../../../DriverDesign/RenderDevice/UniformBufferManager/UniformBufferBlock";
 import { WebGPURenderEngine } from "../WebGPURenderEngine";
 import { WebGPUShaderData } from "../WebGPUShaderData";
@@ -33,6 +34,7 @@ export class WebGPUSubUniformBuffer extends WebGPUUniformBufferBase implements I
         this.notifyGPUBufferChange();
 
     }
+    bufferAlone: UniformBufferAlone;
 
     private _reSetBindGroupEntry() {
         this._gpuBuffer = this.bufferBlock.cluster.buffer;
