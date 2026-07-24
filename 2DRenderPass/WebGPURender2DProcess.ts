@@ -5,11 +5,11 @@ import { Blit2DQuadCMD, Draw2DElementCMD, SetRendertarget2DCMD } from "../../Dri
 import { IRenderContext2D } from "../../DriverDesign/2DRenderPass/IRenderContext2D";
 import { IPrimitiveRenderElement2D, IRenderElement2D } from "../../DriverDesign/2DRenderPass/IRenderElement2D";
 import { SetRenderDataCMD, SetShaderDefineCMD } from "../../DriverDesign/RenderDevice/IRenderCMD";
-import { I2DPrimitiveDataHandle, I2DBaseRenderDataHandle, IMesh2DRenderDataHandle, I2DGlobalRenderData, ISpineRenderDataHandle, IRender2DDataHandle, IGraphicsOp2DFactory} from "../../RenderModuleData/Design/2D/IRender2DDataHandle";
+import { IGraphicsSingleQuadDataHandle, IGraphicsCommandStreamDataHandle, ISubStructRenderDataHandle, I2DBaseRenderDataHandle, IMesh2DRenderDataHandle, I2DGlobalRenderData, IRender2DDataHandle, IGraphicsOp2DFactory} from "../../RenderModuleData/Design/2D/IRender2DDataHandle";
 import { IRender2DPass, IRender2DPassManager } from "../../RenderModuleData/Design/2D/IRender2DPass";
 import { IRenderStruct2D } from "../../RenderModuleData/Design/2D/IRenderStruct2D";
 import { WebRender2DPass, WebRender2DPassManager } from "../../RenderModuleData/WebModuleData/2D/WebRender2DPass";
-import { Web2DBaseRenderDataHandle, WebEmptyRender2DDataHandle , WebMesh2DRenderDataHandle, WebPrimitiveDataHandle, WebSpineRenderDataHandle } from "../../RenderModuleData/WebModuleData/2D/WebRenderDataHandle";
+import { Web2DBaseRenderDataHandle, WebEmptyRender2DDataHandle, WebGraphicsSingleQuadDataHandle, WebGraphicsCommandStreamDataHandle, WebMesh2DRenderDataHandle, WebSubStructRenderDataHandle } from "../../RenderModuleData/WebModuleData/2D/WebRenderDataHandle";
 import { WebGlobalRenderData, WebRenderStruct2D } from "../../RenderModuleData/WebModuleData/2D/WebRenderStruct2D";
 import { WebGPUSetRenderData } from "../RenderDevice/WebGPUSetRenderData";
 import { WebGPUSetShaderDefine } from "../RenderDevice/WebGPUSetShaderDefine";
@@ -44,17 +44,20 @@ export class WebGPURender2DProcess implements I2DRenderPassFactory {
     create2DGlobalRenderDataHandle(): I2DGlobalRenderData {
         return new WebGlobalRenderData();
     }
-    createSpineRenderDataHandle(): ISpineRenderDataHandle {
-        return new WebSpineRenderDataHandle();
-    }
     createRender2DPass(): IRender2DPass {
         return new WebRender2DPass();
     }
     createRenderStruct2D(): IRenderStruct2D {
         return new WebRenderStruct2D();
     }
-    create2D2DPrimitiveDataHandle(): I2DPrimitiveDataHandle {
-        return new WebPrimitiveDataHandle();
+    createSubStructRenderDataHandle(): ISubStructRenderDataHandle {
+        return new WebSubStructRenderDataHandle();
+    }
+    createGraphicsSingleQuadDataHandle(): IGraphicsSingleQuadDataHandle {
+        return new WebGraphicsSingleQuadDataHandle();
+    }
+    createGraphicsCommandStreamDataHandle(): IGraphicsCommandStreamDataHandle {
+        return new WebGraphicsCommandStreamDataHandle();
     }
 
     create2DBaseRenderDataHandle(): I2DBaseRenderDataHandle {
