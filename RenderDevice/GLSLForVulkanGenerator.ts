@@ -22,6 +22,10 @@ const storageImageRegex = /(?:layout\s*\([^)]*\)\s*)?\buniform\s+((?:(?:readonly
 
 const glFragColorRegex = /gl_FragColor/g;
 
+function removeBindingSuffix(name: string, suffix: "_Texture" | "_Sampler"): string {
+    return name.endsWith(suffix) ? name.slice(0, -suffix.length) : name;
+}
+
 /**
  * Strip storage image declarations (`uniform ... image2D ...;`) from a shader
  * source before it reaches the later `uniformRegex` pass (which would silently
@@ -262,7 +266,7 @@ ${fragmentCode}
 
             value.forEach(uniform => {
                 if (uniform.type == WebGPUBindingInfoType.texture) {
-                    let name = uniform.name.replace("_Texture", "");
+                    let name = removeBindingSuffix(uniform.name, "_Texture");
 
                     textureNames.push(name);
 
@@ -273,7 +277,7 @@ ${fragmentCode}
                 }
 
                 if (uniform.type == WebGPUBindingInfoType.sampler) {
-                    let name = uniform.name.replace("_Sampler", "");
+                    let name = removeBindingSuffix(uniform.name, "_Sampler");
                     let collect = collectionUniforms.get(name);
 
                     if (collect) {
@@ -477,7 +481,7 @@ ${fragmentCode}
                             break;
                         }
                         case WebGPUBindingInfoType.texture: {
-                            const textureName = uniform.name.slice(0, -"_Texture".length);
+                            const textureName = removeBindingSuffix(uniform.name, "_Texture");
 
                             if (!usedTex || usedTex.has(textureName)) {
                                 const textureType = getSamplerTextureType(uniform.texture.sampleType, uniform.texture.viewDimension);
@@ -823,7 +827,7 @@ function uniformString2(
                     case WebGPUBindingInfoType.texture:
                         if (key < checkSetNumber || usedTexSet.has(uniform.name)) {
 
-                            let textureName = uniform.name.replace("_Texture", "");
+                            let textureName = removeBindingSuffix(uniform.name, "_Texture");
                             let collectUniform = collectUniforms.get(textureName);
                             if (collectUniform) {
                                 uniform.texture.sampleType = uniform.texture.sampleType;
@@ -834,7 +838,7 @@ function uniformString2(
 
                             res = `${res}layout(set=${uniform.set}, binding=${binding++}) uniform ${textureType} ${uniform.name};\n`
 
-                            let samplerName = uniform.name.replace("_Texture", "");
+                            let samplerName = removeBindingSuffix(uniform.name, "_Texture");
 
                             samplerMap.set(samplerName, uniform);
 
@@ -843,7 +847,7 @@ function uniformString2(
                     case WebGPUBindingInfoType.sampler:
                         if (key < checkSetNumber || usedTexSet.has(uniform.name)) {
                             let sampler = "sampler";
-                            let samplerName = uniform.name.replace("_Sampler", "");
+                            let samplerName = removeBindingSuffix(uniform.name, "_Sampler");
 
                             let collectUniform = collectUniforms.get(samplerName);
                             if (collectUniform) {
