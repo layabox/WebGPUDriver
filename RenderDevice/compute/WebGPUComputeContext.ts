@@ -267,10 +267,8 @@ export class WebGPUComputeContext implements IComputeContext {
             let shaderdata = webgpuShaderData[i];
             let uniformCommandMap = computeShader.uniformCommandMap[i];
             if (uniformCommandMap._hasUniformBuffer) {
-                let uniform = shaderdata.createSubUniformBuffer(uniformCommandMap._stateName, uniformCommandMap._stateName, uniformCommandMap._idata);
-                if (uniform) {
-                    uniform.upload();
-                }
+                //仅建/缓存块(bindgroup 依赖它存在);数据经 setXxx 写穿透已标脏,下面 gpuBufferMgr.upload() 统一上传
+                shaderdata.createSubUniformBuffer(uniformCommandMap._stateName, uniformCommandMap._stateName, uniformCommandMap._idata);
             }
 
             let resource = computeShader.uniformSetMap.get(i);

@@ -22,7 +22,9 @@ import { WebGPURenderEngine } from "./WebGPURenderEngine";
 import { DepthStencilParam, WebGPUBlendState, WebGPUBlendStateCache, WebGPUDepthStencilState } from "./WebGPURenderPipelineHelper";
 import { WebGPUSubUniformBuffer } from "./WebGPUUniform/WebGPUSubUniformBuffer";
 import { WebGPUUniformBuffer } from "./WebGPUUniform/WebGPUUniformBuffer";
-import { WebGPUUniformBufferBase } from "./WebGPUUniform/WebGPUUniformBufferBase";
+import { WebGPUUniformBufferDescriptor } from "./WebGPUUniform/WebGPUUniformBufferBase";
+import { IWebGPUUniformBuffer } from "./WebGPUUniform/IWebGPUUniformBuffer";
+import type { UniformBufferBlock } from "../../DriverDesign/RenderDevice/UniformBufferManager/UniformBufferBlock";
 
 /**
  * 着色器数据
@@ -53,10 +55,12 @@ export class WebGPUShaderData extends ShaderData {
     /**@internal */
     _subUniformBuffers: Map<string, WebGPUSubUniformBuffer>;
     /**@internal */
-    _uniformBuffersPropertyMap: Map<number, WebGPUUniformBufferBase>;
+    _uniformBuffersPropertyMap: Map<number, IWebGPUUniformBuffer>;
 
     _id: number = WebGPUShaderData.pointerCount++;
     private _subUboBufferNumber: number = 0;
+    //借用的子块(如 skin),归属方另有其人,clearUBO 不得释放
+    private _borrowedSubBuffers: Set<WebGPUSubUniformBuffer> = new Set();
 
     private _textureStatesMap: Map<string, number> = new Map();
 
@@ -295,7 +299,7 @@ export class WebGPUShaderData extends ShaderData {
         }
     }
 
-    private _initBufferData(uniformBuffer: WebGPUUniformBufferBase, name: string, uniformMap: Map<number, UniformProperty>) {
+    private _initBufferData(uniformBuffer: IWebGPUUniformBuffer, name: string, uniformMap: Map<number, UniformProperty>) {
         this._textureStatesMap.set(name, 0);
 
         let valueMap = new Map<number, number>();
@@ -315,6 +319,7 @@ export class WebGPUShaderData extends ShaderData {
 
             this._updateTextureState(uniformId, name, data as WebGPUInternalTex);
         });
+        this._uboLayoutVersion++; //建块改变属性→块映射,令已缓存的 UniformBufferField 重解析
     }
 
     createUniformBuffer(name: string, uniformMap: WebGPUCommandUniformMap): WebGPUUniformBuffer {
@@ -336,7 +341,10 @@ export class WebGPUShaderData extends ShaderData {
             if (!subBuffer) {
                 this._subUboBufferNumber++;
             }
-            buffer.notifyGPUBufferChange();
+            // 同名换绑后旧块仍可能被其他 RenderElement 已缓存的 BindGroup 引用,必须继续观察其 relocation。
+            // 块释放时会通过 _removeBorrowedSubUniformBuffer 反向摘除,不会永久保留已销毁块。
+            buffer.addObserver(this);
+            this._borrowedSubBuffers.add(buffer);
 
             this._subUniformBuffers.set(cacheName, buffer);
             this._textureStatesMap.set(cacheName, 0);
@@ -348,7 +356,38 @@ export class WebGPUShaderData extends ShaderData {
                 let uniformId = uniform.id;
                 this._uniformBuffersPropertyMap.set(uniformId, buffer);
             });
+            this._uboLayoutVersion++; //换绑改变属性→块映射,令已缓存的 UniformBufferField 重解析
         }
+    }
+
+    /** @internal 借用块被其 owner 释放后,移除本 ShaderData 对它的强引用及仍指向它的缓存映射。 */
+    _removeBorrowedSubUniformBuffer(buffer: WebGPUSubUniformBuffer): void {
+        this._borrowedSubBuffers.delete(buffer);
+
+        let layoutChanged = false;
+        this._subUniformBuffers.forEach((cachedBuffer, cacheName) => {
+            // 同名换绑后旧块仍会被观察;旧块释放时不得误删已经换入的新块。
+            if (cachedBuffer !== buffer)
+                return;
+            this._subUniformBuffers.delete(cacheName);
+            this._textureStatesMap.delete(cacheName);
+            this._subUboBufferNumber--;
+        });
+
+        this._uniformBuffersPropertyMap.forEach((cachedBuffer, propertyId) => {
+            if (cachedBuffer !== buffer)
+                return;
+            this._uniformBuffersPropertyMap.delete(propertyId);
+            layoutChanged = true;
+        });
+
+        for (const propertyId in this._data) {
+            if (this._data[propertyId] === buffer)
+                delete this._data[propertyId];
+        }
+
+        if (layoutChanged)
+            this._uboLayoutVersion++; //令已解析到释放块的 UniformBufferField 重新验证并回退
     }
 
     createSubUniformBuffer(name: string, cacheName: string, uniformMap: Map<number, UniformProperty>): WebGPUSubUniformBuffer {
@@ -357,14 +396,16 @@ export class WebGPUShaderData extends ShaderData {
             return subBuffer;
         }
 
-        //create WebGPUSubUniform
-        let uniformBuffer = new WebGPUSubUniformBuffer(cacheName, uniformMap, this);
-        uniformBuffer.uniformName = name;
-        if (uniformBuffer.bytelength == 0) {
+        //构造 descriptor 后向内存池申请块(块即写入器);observer=this,归属=this
+        let descriptor = new WebGPUUniformBufferDescriptor(cacheName);
+        descriptor.setUniforms(uniformMap);
+        if (descriptor.byteLength == 0) {
             return null;
         }
+        let mgr = WebGPURenderEngine._instance.gpuBufferMgr;
+        let uniformBuffer = mgr.getBlock(descriptor.byteLength, descriptor, this) as WebGPUSubUniformBuffer;
+        uniformBuffer.uniformName = name;
         this._subUboBufferNumber++;
-        uniformBuffer.notifyGPUBufferChange();
         this._subUniformBuffers.set(cacheName, uniformBuffer);
 
         let id = Shader3D.propertyNameToID(name);
@@ -372,6 +413,15 @@ export class WebGPUShaderData extends ShaderData {
 
         this._initBufferData(uniformBuffer, cacheName, uniformMap);
         return uniformBuffer;
+    }
+
+    /**
+     * @internal
+     * 取持有属性 index 的池化块;独立 UBO(WebGPUUniformBuffer,非 cluster 块)返回 null。
+     */
+    _getUniformBlockByProperty(index: number): UniformBufferBlock {
+        const buf = this._uniformBuffersPropertyMap.get(index);
+        return buf instanceof WebGPUSubUniformBuffer ? buf : null;
     }
 
     /**
@@ -584,8 +634,8 @@ export class WebGPUShaderData extends ShaderData {
      * @param index 索引
      * @returns 颜色
      */
-    getColor(index: number) {
-        return this._gammaColorMap.get(index);
+    getColor(index: number): Color {
+        return this._gammaColorMap.get(index)!;
     }
 
     /**
@@ -762,7 +812,7 @@ export class WebGPUShaderData extends ShaderData {
         return false;
     }
 
-    bindGroupUpdateBuffer(index: number, value: WebGPUUniformBufferBase) {
+    bindGroupUpdateBuffer(index: number, value: IWebGPUUniformBuffer) {
         let bindgroupMap = this._propertyLinkBindGroupMap[index];
         if (bindgroupMap && bindgroupMap.length > 0) {
             for (var i = 0; i < bindgroupMap.length; i++) {
@@ -792,7 +842,7 @@ export class WebGPUShaderData extends ShaderData {
 
         let buffer = this._uniformBuffersPropertyMap.get(index);
         if (buffer) {
-            let name = buffer.descriptor.lable;
+            let name = (buffer.descriptor as WebGPUUniformBufferDescriptor).lable;
             layoutChange = this._updateTextureState(index, name, value as WebGPUInternalTex);
         }
 
@@ -940,7 +990,9 @@ export class WebGPUShaderData extends ShaderData {
     }
 
     clearUBO() {
+       
         this._uniformBuffersPropertyMap.clear();
+        this._uboLayoutVersion++; //块全销毁,令已缓存的 UniformBufferField 失效重解析(重解析得 null→回退 setXxx)
 
         this._uniformBuffers.forEach(buffer => {
             buffer.destroy();
@@ -948,9 +1000,13 @@ export class WebGPUShaderData extends ShaderData {
         this._uniformBuffers.clear();
 
         this._subUniformBuffers.forEach(buffer => {
-            buffer.destroy();
+            if (!this._borrowedSubBuffers.has(buffer)) //借用块归属方另有其人,不在此释放
+                buffer.destroy();
         });
+        //存活的借用块要先解除对本(即将销毁)ShaderData 的观察,否则其 onRelocated 会打到死对象上
+        this._borrowedSubBuffers.forEach(buffer => buffer.removeObserver(this));
         this._subUniformBuffers.clear();
+        this._borrowedSubBuffers.clear();
     }
 
     /**
@@ -989,7 +1045,8 @@ export class WebGPUShaderData extends ShaderData {
                 uniform.view.fill(0);
             })
 
-            buffer.needUpload = true;
+            //池化块:绕过 setter 直接清零 view,须 markDirty 登记 cluster 脏位(只置 needUpload 会被 _dirty 短路吞掉)
+            buffer.markDirty();
         });
 
         this._gammaColorMap.clear();

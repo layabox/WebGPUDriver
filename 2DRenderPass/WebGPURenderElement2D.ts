@@ -21,7 +21,6 @@ import { WebGPURenderGeometry } from "../RenderDevice/WebGPURenderGeometry";
 import { DepthStencilParam, getDepthStencilParamFromMaterial, getDepthStencilParamFromShader, IRenderPipelineInfo, WebGPUBlendState, WebGPUBlendStateCache, WebGPUDepthStencilState, WebGPUDepthStencilStateCache } from "../RenderDevice/WebGPURenderPipelineHelper";
 import { WebGPUShaderData } from "../RenderDevice/WebGPUShaderData";
 import { WebGPUShaderInstance } from "../RenderDevice/WebGPUShaderInstance";
-import { WebGPUUniformBufferBase } from "../RenderDevice/WebGPUUniform/WebGPUUniformBufferBase";
 import { WebGPURenderContext2D } from "./WebGPURenderContext2D";
 
 const zeroFlag = new Vector2(0, 0);
@@ -66,13 +65,11 @@ export class WebGPURenderElement2D implements IRenderElement2D, IRenderPipelineI
     protected _matDefChangeFlag: Vector2;
     protected _matBindGroupChangeFlag: Vector2;
     protected _matBindGroupLayoutFlag: Vector2;
-    protected _materialUBO: WebGPUUniformBufferBase;
 
     //记录Value2D自身的资源改动
     protected _value2DDefChangeFlag: Vector2 = new Vector2();
     protected _value2DBindGroupChangeFlag: Vector2 = new Vector2();
     protected _value2DBindGroupLayoutFlag: Vector2 = new Vector2();
-    protected _value2DUBOs: WebGPUUniformBufferBase[] = [];
 
 
 
@@ -160,8 +157,7 @@ export class WebGPURenderElement2D implements IRenderElement2D, IRenderPipelineI
             this._nodeCommonMap.push(element);
             if (this._value2DShaderData) {
                 let unifomrMap = <WebGPUCommandUniformMap>LayaGL.renderDeviceFactory.createGlobalUniformMap(element);
-                let uniformBuffer = this._value2DShaderData.createSubUniformBuffer(element, element, unifomrMap._idata);
-                uniformBuffer && this._value2DUBOs.push(uniformBuffer);
+                this._value2DShaderData.createSubUniformBuffer(element, element, unifomrMap._idata);
                 this._value2DShaderData.addBindGroupChangeLink(element, unifomrMap._idata);
                 this._value2DShaderData.addBindGroupChangeFlag(element, this._value2DBindGroupChangeFlag, this._value2DBindGroupLayoutFlag);
                 this._value2DShaderData._defineDatas.addChangeFlagInfo(this._value2DDefChangeFlag);
@@ -170,7 +166,6 @@ export class WebGPURenderElement2D implements IRenderElement2D, IRenderPipelineI
     }
 
     private _globalShaderData: WebGPUShaderData;
-    private _globalUboBuffer: WebGPUUniformBufferBase;
     public get globalShaderData(): WebGPUShaderData {
         return this._globalShaderData;
     }
@@ -185,13 +180,12 @@ export class WebGPURenderElement2D implements IRenderElement2D, IRenderPipelineI
             oldData.removeBindGroupChangeFlag(key, this._value2DBindGroupChangeFlag, this._value2DBindGroupLayoutFlag);
             oldData._defineDatas.removeChangeFlagInfo(this._value2DDefChangeFlag);
             this._additionShaderData.delete(key);
-            this._globalUboBuffer = null;
             this._additinalArray.delete(key);
         }
         if (value) {
             this._additionShaderData.set(key, value);
             let unifomrMap = <WebGPUCommandUniformMap>LayaGL.renderDeviceFactory.createGlobalUniformMap(key);
-            this._globalUboBuffer = value.createSubUniformBuffer(key, key, unifomrMap._idata);
+            value.createSubUniformBuffer(key, key, unifomrMap._idata);
             value.addBindGroupChangeLink(key, unifomrMap._idata);
             value.addBindGroupChangeFlag(key, this._value2DBindGroupChangeFlag, this._value2DBindGroupLayoutFlag);
             value._defineDatas.addChangeFlagInfo(this._value2DDefChangeFlag);
@@ -557,29 +551,17 @@ export class WebGPURenderElement2D implements IRenderElement2D, IRenderPipelineI
             this._matBindGroupLayoutFlag = flagArray[1];
             this._matDefChangeFlag = flagArray[2];
             let subShader = this._subShader;
-            this._materialUBO = this._materialShaderData.createSubUniformBuffer("Material", subShader._owner.name, subShader._uniformMap);
+            this._materialShaderData.createSubUniformBuffer("Material", subShader._owner.name, subShader._uniformMap);
         } else {
             this._matBindGroupChangeFlag = zeroFlag;
             this._matBindGroupLayoutFlag = zeroFlag;
             this._matDefChangeFlag = zeroFlag;
-            this._materialUBO = null;
         }
     }
 
-    protected _updateNodeUBO() {
-        if (this._value2DUBOs.length == 1) {
-            this._value2DUBOs[0].upload();
-        } else {
-            this._value2DUBOs.forEach(ubo => {
-                ubo.upload();
-            });
-        }
-        if (this._globalUboBuffer)
-            this._globalUboBuffer.upload();
-    }
     /**
      * 准备渲染
-     * @param context 
+     * @param context
      */
     _prepare(context: WebGPURenderContext2D) {
         if (!this._passRenderInfo.has(context._curRenderGlobalKey)) {
@@ -637,13 +619,6 @@ export class WebGPURenderElement2D implements IRenderElement2D, IRenderPipelineI
             this._needUpdatePipeline();
         }
 
-        //value2D ubo
-        this._updateNodeUBO();
-
-        // material ubo
-        this._materialUBO && this._materialUBO.upload();
-
-        //global ubo TODO
 
     }
 

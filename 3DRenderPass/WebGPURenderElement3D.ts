@@ -19,7 +19,7 @@ import { WebGPURenderGeometry } from "../RenderDevice/WebGPURenderGeometry";
 import { DepthStencilParam, getDepthStencilParamFromMaterial, getDepthStencilParamFromShader, IRenderPipelineInfo, WebGPUBlendState, WebGPUBlendStateCache, WebGPUDepthStencilState, WebGPUDepthStencilStateCache } from "../RenderDevice/WebGPURenderPipelineHelper";
 import { WebGPUShaderData } from "../RenderDevice/WebGPUShaderData";
 import { WebGPUShaderInstance } from "../RenderDevice/WebGPUShaderInstance";
-import { WebGPUUniformBufferBase } from "../RenderDevice/WebGPUUniform/WebGPUUniformBufferBase";
+import { IWebGPUUniformBuffer } from "../RenderDevice/WebGPUUniform/IWebGPUUniformBuffer";
 import { WebGPUBaseRenderNode } from "./WebGPUBaseRenderNode";
 import { WebGPURenderContext3D } from "./WebGPURenderContext3D";
 
@@ -33,7 +33,7 @@ export class WebGPURenderElement3D implements IRenderElement3D, IRenderPipelineI
 
     static _compileDefine: WebDefineDatas = new WebDefineDatas();
 
-    protected _materialUBO: WebGPUUniformBufferBase;
+    protected _materialUBO: IWebGPUUniformBuffer;
     //material是否改变
     protected _materialRenderDataChange: boolean = false;
     //spriteRenderNode是否改变
@@ -254,24 +254,9 @@ export class WebGPURenderElement3D implements IRenderElement3D, IRenderPipelineI
         this._materialUBO = this._materialShaderData.createSubUniformBuffer("Material", subShader._owner.name, subShader._uniformMap);
     }
 
-    protected _updateNodeUBO() {
-        let owner = this.owner;
-        if (owner) {
-            if (owner.spriteUBO0) {
-                owner.spriteUBO0.upload();
-            } else {
-                owner.spriteUBOs.forEach(ubo => {
-                    ubo.upload();
-                })
-            }
-        }
-    }
-
-    protected _uploadUBODataMask: number = -1;
-
     /**
      * 渲染前更新,更新所有Buffer
-     * @param context 
+     * @param context
      */
     _preUpdatePre(context: WebGPURenderContext3D) {
         if (!this._passRenderInfo.has(context._curRenderGlobalKey)) {
@@ -316,14 +301,6 @@ export class WebGPURenderElement3D implements IRenderElement3D, IRenderPipelineI
             this._cacheMatCullMode = cullmode;
             this._needUpdatePipeline();
         }
-
-        if (this._uploadUBODataMask != Stat.loopCount) {
-            this._updateNodeUBO();
-            this._uploadUBODataMask = Stat.loopCount;
-        }
-
-        // material ubo
-        this._materialUBO && this._materialUBO.upload();
 
         //是否反转面片
         this._invertFrontFace = this._getInvertFront();

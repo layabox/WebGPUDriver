@@ -2,6 +2,7 @@ import { LayaGL } from "../../../../layagl/LayaGL";
 import { StatElement } from "../../../../layagl/StatisticsContext";
 import { UniformBufferManager } from "../../../DriverDesign/RenderDevice/UniformBufferManager/UniformBufferManager";
 import { WebGPURenderEngine } from "../WebGPURenderEngine";
+import { WebGPUBufferCluster } from "./WebGPUBufferCluster";
 
 /**
  * Uniform内存块管理
@@ -11,6 +12,10 @@ export class WebGPUBufferManager extends UniformBufferManager {
         super(useBigBuffer);
         engine.on("endFrame", this, this.endFrame);
         engine.on("startFrame", this, this.startFrame);
+    }
+
+    protected _createBufferCluster(size: number, blockNum: number): WebGPUBufferCluster {
+        return new WebGPUBufferCluster(size, blockNum, this);
     }
 
     /**

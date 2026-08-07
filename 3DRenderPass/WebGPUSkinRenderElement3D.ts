@@ -2,6 +2,7 @@ import { SkinnedMeshRenderer } from "../../../d3/core/SkinnedMeshRenderer";
 import { Stat } from "../../../utils/Stat";
 import { ISkinRenderElement3D } from "../../DriverDesign/3DRenderPass/I3DRenderPass";
 import { UniformProperty } from "../../DriverDesign/RenderDevice/CommandUniformMap";
+import type { UniformLayoutItem } from "../../DriverDesign/RenderDevice/UniformBufferManager/IUniformLayout";
 import { ShaderDataType } from "../../DriverDesign/RenderDevice/ShaderData";
 import { WebGPUBindGroupCache } from "../RenderDevice/WebGPUBindGroupCache";
 import { WebGPURenderBundle } from "../RenderDevice/WebGPUBundle/WebGPURenderBundle";
@@ -9,6 +10,7 @@ import { WebGPURenderCommandEncoder } from "../RenderDevice/WebGPURenderCommandE
 import { WebGPURenderEngine } from "../RenderDevice/WebGPURenderEngine";
 import { WebGPUShaderData } from "../RenderDevice/WebGPUShaderData";
 import { WebGPUSubUniformBuffer } from "../RenderDevice/WebGPUUniform/WebGPUSubUniformBuffer";
+import { WebGPUUniformBufferDescriptor } from "../RenderDevice/WebGPUUniform/WebGPUUniformBufferBase";
 import { WebGPURenderContext3D } from "./WebGPURenderContext3D";
 
 import { WebGPURenderElement3D } from "./WebGPURenderElement3D";
@@ -27,6 +29,8 @@ export class WebGPUSkinRenderElement3D extends WebGPURenderElement3D implements 
     objectName: string = 'WebGPUSkinRenderElement3D';
 
     skinnedBuffer: WebGPUSubUniformBuffer;
+
+    private _bonesUniform: UniformLayoutItem;
 
     skinnedUniformMap: Map<number, UniformProperty>;
 
@@ -54,20 +58,6 @@ export class WebGPUSkinRenderElement3D extends WebGPURenderElement3D implements 
         this._skinnedDataSize = this._skinnedBufferOffsetAlignment / Float32Array.BYTES_PER_ELEMENT;
     }
 
-    protected _updateNodeUBO() {
-        let owner = this.owner;
-        if (owner) {
-            if (owner.spriteUBO0) {
-                owner.spriteUBO0.upload();
-            } else {
-                owner.spriteUBOs.forEach(ubo => {
-                    ubo.upload();
-                })
-            }
-        }
-    }
-
-
     _preUpdatePre(context: WebGPURenderContext3D): void {
         super._preUpdatePre(context);
         //sprite ubo
@@ -82,18 +72,23 @@ export class WebGPUSkinRenderElement3D extends WebGPURenderElement3D implements 
                 if (arrayLength != uniform.arrayLength) {
                     uniform.arrayLength = arrayLength;
                     this.skinnedBuffer?.destroy();
-                    // //create subUniformBuffer
-                    this.skinnedBuffer = new WebGPUSubUniformBuffer("SkinSprite3D", this.skinnedUniformMap, null);
+                    //构造 descriptor 后申请块;observer=null,本元素负责块的 resize/销毁
+                    let descriptor = new WebGPUUniformBufferDescriptor("SkinSprite3D");
+                    descriptor.setUniforms(this.skinnedUniformMap);
+                    this.skinnedBuffer = WebGPURenderEngine._instance.gpuBufferMgr.getBlock(descriptor.byteLength, descriptor, null) as WebGPUSubUniformBuffer;
+                    this.skinnedBuffer.uniformName = "SkinSprite3D";
+                    //本元素自持块,直接缓存 BONES 布局项:绕开 ShaderData property map/版本号,避开借用块生命周期缺口
+                    this._bonesUniform = this.skinnedBuffer.descriptor.uniforms.get(SkinnedMeshRenderer.BONES);
                     this._spriteRenderDataChange = true;
                 }
 
+                //每帧重读 .view(relocation 在同一 uniform 对象重绑);循环内零 map 查找
+                const view = this._bonesUniform.view;
                 for (let i = 0; i < this.skinnedData.length; i++) {
-                    let data = this.skinnedData[i];
-                    this.skinnedBuffer.descriptor.uniforms.get(SkinnedMeshRenderer.BONES).view.set(data, this._skinnedDataSize * i);
-                    this.skinnedBuffer.needUpload = true;
+                    view.set(this.skinnedData[i], this._skinnedDataSize * i);
                 }
-
-                this.skinnedBuffer.upload();
+                //绕过 setter 直写 view,须显式 markDirty 登记 cluster 脏位
+                this.skinnedBuffer.markDirty();
             }
         }
         return;
@@ -198,6 +193,9 @@ export class WebGPUSkinRenderElement3D extends WebGPURenderElement3D implements 
 
     destroy(): void {
         super.destroy();
+        this.skinnedBuffer?.destroy();
+        this.skinnedBuffer = null;
+        this._bonesUniform = null;
         this.skinnedData = null;
     }
 }

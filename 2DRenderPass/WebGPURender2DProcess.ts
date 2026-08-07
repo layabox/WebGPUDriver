@@ -5,7 +5,7 @@ import { Blit2DQuadCMD, Draw2DElementCMD, SetRendertarget2DCMD } from "../../Dri
 import { IRenderContext2D } from "../../DriverDesign/2DRenderPass/IRenderContext2D";
 import { IPrimitiveRenderElement2D, IRenderElement2D } from "../../DriverDesign/2DRenderPass/IRenderElement2D";
 import { SetRenderDataCMD, SetShaderDefineCMD } from "../../DriverDesign/RenderDevice/IRenderCMD";
-import { IGraphicsSingleQuadDataHandle, IGraphicsCommandStreamDataHandle, ISubStructRenderDataHandle, I2DBaseRenderDataHandle, IMesh2DRenderDataHandle, I2DGlobalRenderData, IRender2DDataHandle, IGraphicsOp2DFactory} from "../../RenderModuleData/Design/2D/IRender2DDataHandle";
+import { IGraphicsSingleQuadDataHandle, IGraphicsCommandStreamDataHandle, ISubStructRenderDataHandle, I2DBaseRenderDataHandle, IMesh2DRenderDataHandle, I2DGlobalRenderData, IRender2DDataHandle, IGraphicsOp2DFactory } from "../../RenderModuleData/Design/2D/IRender2DDataHandle";
 import { IRender2DPass, IRender2DPassManager } from "../../RenderModuleData/Design/2D/IRender2DPass";
 import { IRenderStruct2D } from "../../RenderModuleData/Design/2D/IRenderStruct2D";
 import { WebRender2DPass, WebRender2DPassManager } from "../../RenderModuleData/WebModuleData/2D/WebRender2DPass";
@@ -23,7 +23,7 @@ import { WebGraphicsOp2DFactory } from "../../RenderModuleData/WebModuleData/2D/
 
 export class WebGPURender2DProcess implements I2DRenderPassFactory {
     createGraphicsOp2DFactory(): IGraphicsOp2DFactory {
-        throw new WebGraphicsOp2DFactory();
+        return new WebGraphicsOp2DFactory();
     }
     createStencilMaskElement2D?(): IRenderElement2D {
         throw new Error("Method not implemented.");
@@ -37,7 +37,6 @@ export class WebGPURender2DProcess implements I2DRenderPassFactory {
     createPrimitiveRenderElement2D(): IPrimitiveRenderElement2D {
         return new WebGPUPrimitiveRenderElement2D();
     }
-
     createRender2DPassManager(): IRender2DPassManager {
         return new WebRender2DPassManager();
     }
@@ -59,7 +58,6 @@ export class WebGPURender2DProcess implements I2DRenderPassFactory {
     createGraphicsCommandStreamDataHandle(): IGraphicsCommandStreamDataHandle {
         return new WebGraphicsCommandStreamDataHandle();
     }
-
     create2DBaseRenderDataHandle(): I2DBaseRenderDataHandle {
         return new Web2DBaseRenderDataHandle();
     }
