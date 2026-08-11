@@ -989,7 +989,7 @@ export class BatchMergeVertexInfo {
         if (needMergeIndex) {
             let vertexOffset = this._cacheVertexInfo.get(MergVertexBuffer.globalId);
             let indexByteScale = MergeIndexBuffer.indexType == IndexFormat.UInt16 ? 2 : 4;
-            let addIndexCount = MergeIndexBuffer.getNativeBuffer()._size / indexByteScale;
+            let addIndexCount = MergeIndexBuffer.getNativeBuffer()._byteLength / indexByteScale;
             let CopyIndexbuffer = IndexFormat.UInt16 ? new Uint16Array(MergeIndexBuffer.buffer, MergeIndexBuffer.bufferoffset) : new Uint32Array(MergeIndexBuffer.buffer, MergeIndexBuffer.bufferoffset);
             let needCount = this._curIndexCount + addIndexCount;
             let needExtendBuffer = false;
@@ -1231,4 +1231,3 @@ export class BatchAgentSortUtil {
         }
     }
 }
-
