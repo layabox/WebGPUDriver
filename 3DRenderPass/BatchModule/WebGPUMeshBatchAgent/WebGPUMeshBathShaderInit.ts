@@ -2,7 +2,6 @@ import { LayaGL } from "../../../../../layagl/LayaGL";
 import { Shader3D } from "../../../../../RenderEngine/RenderShader/Shader3D";
 import { ComputeShader } from "../../../../DriverDesign/RenderDevice/ComputeShader/ComputeShader";
 import { ShaderDataType } from "../../../../DriverDesign/RenderDevice/ShaderData";
-import { ShaderDefine } from "../../../../RenderModuleData/Design/ShaderDefine";
 import { BatchCullPass } from "./BatchCullPass";
 // import cullBatchCompute from "./shaderCode/cullBatchCompute.fs"
 // import getRenderResourt from "./shaderCode/getRenderResourt.fs"
@@ -19,13 +18,7 @@ export class WebGPUMeshBathShaderInit {
     static getCullResoultComputeShader: ComputeShader;
     static clearCullResourceShader: ComputeShader;
 
-    /**
-     * @en Using instance
-     * @zh instance调用宏
-     */
-    static SHADERDEFINE_GPU_INSTANCE: ShaderDefine;
     static init() {
-        WebGPUMeshBathShaderInit.SHADERDEFINE_GPU_INSTANCE = Shader3D.getDefineByName("GPU_Storage_INSTANCE");
         this._createComputeShader();
         this._createClearCoumputeShader();
         // this._initRenderMap();
