@@ -15,7 +15,6 @@ import { WebGPURenderElement3D } from "../../WebGPURenderElement3D";
 import { WebGPUMeshRenderBatchAgent } from "../WebGPUMeshRenderBatchAgent";
 import { BatchCullPass } from "./BatchCullPass";
 import { renderNodeCustomData, WebGPUInstanceStateInfo, WebGPUMeshInstanceUtil } from "./BatchDataUtil";
-import { WebGPUMeshBathShaderInit } from "./WebGPUMeshBathShaderInit";
 import { WebGPUMeshInstanceRenderElement } from "./WebGPUMeshInstanceRenderElement";
 
 /**
@@ -224,11 +223,10 @@ export class OneBatchMark {
 
         if (this.batchRenderList.length == 1 && this.canBatch) {
             this.canBatch = false;
+            this._needCreateRenderElement = false;
+            this.owner._needCreateRenderElementBatch.remove(this);
             this.owner.removeOneBatchMark(this);
             this.agent._checkCPUCullList.add(this.batchRenderList.elements[0].owner);
-            if (this.renderNode) {
-                this.renderNode.shaderData.removeDefine(WebGPUMeshBathShaderInit.SHADERDEFINE_GPU_INSTANCE);
-            }
         }
     }
 
