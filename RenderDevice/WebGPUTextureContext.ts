@@ -219,22 +219,11 @@ export class WebGPUTextureContext implements ITextureContext {
             mipLevel: 0,
             premultipliedAlpha: premultiplyAlpha
         }
-        const block = this._getBlockInformationFromFormat(texture._webGPUFormat);
-        const bytesPerRow = Math.ceil(texture.width / block.width) * block.length;
-        const height = texture.height;
-        const dataLayout: GPUImageDataLayout = {
-            offset: 0,
-            bytesPerRow: bytesPerRow,
-            rowsPerImage: height
-        }
-        const size = {
-            width: Math.ceil(texture.width / block.width) * block.width,
-            height: Math.ceil(height / block.height) * block.height,
-            depthOrArrayLayers: depth
-        }
+        const { dataLayout, size } = this._getTextureUploadParams(texture._webGPUFormat, texture.width, texture.height, depth);
+        const uploadSource = this._convertToWebGPUUploadData(texture.format, source, texture.width * texture.height * depth);
 
         const device = WebGPURenderEngine._instance.getDevice();
-        device.queue.writeTexture(imageCopy, source.buffer, dataLayout, size);
+        device.queue.writeTexture(imageCopy, uploadSource, dataLayout, size);
 
         //PremultiplyAlpha
         if (premultiplyAlpha)
@@ -256,21 +245,13 @@ export class WebGPUTextureContext implements ITextureContext {
                 z: zOffset,
             },
         }
-        const block = this._getBlockInformationFromFormat(texture._webGPUFormat);
-        const bytesPerRow = Math.ceil(width / block.width) * block.length;
-        const dataLayout: GPUImageDataLayout = {
-            offset: 0,
-            bytesPerRow: bytesPerRow,
-            rowsPerImage: height
-        }
-        const size = {
-            width: Math.ceil(width / block.width) * block.width,
-            height: Math.ceil(height / block.height) * block.height,
-            depthOrArrayLayers: depth
-        }
+        const { block, dataLayout, size } = this._getTextureUploadParams(texture._webGPUFormat, width, height, depth);
+        if (block.width > 1 || block.height > 1)
+            this._validateTextureCopyOrigin(block, xOffset, yOffset);
+        const uploadSource = this._convertToWebGPUUploadData(texture.format, source, width * height * depth);
 
         const device = WebGPURenderEngine._instance.getDevice();
-        device.queue.writeTexture(imageCopy, source.buffer, dataLayout, size);
+        device.queue.writeTexture(imageCopy, uploadSource, dataLayout, size);
 
         //PremultiplyAlpha
         if (premultiplyAlpha)
@@ -378,12 +359,24 @@ export class WebGPUTextureContext implements ITextureContext {
             case TextureFormat.DXT5:
                 webgpuTextureFormat = !useSRGB ? WebGPUTextureFormat.bc3_rgba_unorm : WebGPUTextureFormat.bc3_rgba_unorm_srgb;
                 break;
-            case TextureFormat.ETC2RGBA:
             case TextureFormat.ETC1RGB:
             case TextureFormat.ETC2RGB:
+                webgpuTextureFormat = !useSRGB ? WebGPUTextureFormat.etc2_rgb8unorm : WebGPUTextureFormat.etc2_rgb8unorm_srgb;
+                break;
             case TextureFormat.ETC2SRGB:
+                webgpuTextureFormat = WebGPUTextureFormat.etc2_rgb8unorm_srgb;
+                break;
+            case TextureFormat.ETC2RGB_Alpha1:
+                webgpuTextureFormat = WebGPUTextureFormat.etc2_rgb8a1unorm;
+                break;
+            case TextureFormat.ETC2SRGB_Alpha1:
+                webgpuTextureFormat = WebGPUTextureFormat.etc2_rgb8a1unorm_srgb;
+                break;
+            case TextureFormat.ETC2RGBA:
+                webgpuTextureFormat = WebGPUTextureFormat.etc2_rgba8unorm;
+                break;
             case TextureFormat.ETC2SRGB_Alpha8:
-                webgpuTextureFormat = !useSRGB ? WebGPUTextureFormat.etc2_rgba8unorm : WebGPUTextureFormat.etc2_rgba8unorm_srgb;
+                webgpuTextureFormat = WebGPUTextureFormat.etc2_rgba8unorm_srgb;
                 break;
             case TextureFormat.ASTC4x4:
             case TextureFormat.ASTC4x4SRGB:
@@ -405,6 +398,11 @@ export class WebGPUTextureContext implements ITextureContext {
             case TextureFormat.ASTC12x12SRGB:
                 webgpuTextureFormat = !useSRGB ? WebGPUTextureFormat.astc_12x12_unorm : WebGPUTextureFormat.astc_12x12_unorm_srgb;
                 break
+            case TextureFormat.PVRTCRGB_2BPPV:
+            case TextureFormat.PVRTCRGBA_2BPPV:
+            case TextureFormat.PVRTCRGB_4BPPV:
+            case TextureFormat.PVRTCRGBA_4BPPV:
+                throw new Error("WebGPUTextureContext: PVRTC textures are not supported by WebGPU.");
             default:
                 throw "unknow TextureFormat"
         }
@@ -879,6 +877,69 @@ export class WebGPUTextureContext implements ITextureContext {
         return { width: 1, height: 1, length: 4 };
     }
 
+    private _getTextureUploadParams(format: WebGPUTextureFormat, width: number, height: number, depth: number) {
+        const block = this._getBlockInformationFromFormat(format);
+        const blockColumns = Math.ceil(width / block.width);
+        const blockRows = Math.ceil(height / block.height);
+        const dataLayout: GPUImageDataLayout = {
+            offset: 0,
+            bytesPerRow: blockColumns * block.length,
+            rowsPerImage: blockRows
+        };
+        const size: GPUExtent3DStrict = {
+            width: blockColumns * block.width,
+            height: blockRows * block.height,
+            depthOrArrayLayers: depth
+        };
+        return { block, dataLayout, size };
+    }
+
+    private _convertToWebGPUUploadData(format: TextureFormat | RenderTargetFormat, source: ArrayBufferView, pixelCount: number): ArrayBufferView {
+        switch (format) {
+            case TextureFormat.R8G8B8: {
+                const sourceData = new Uint8Array(source.buffer, source.byteOffset, pixelCount * 3);
+                const uploadData = new Uint8Array(pixelCount * 4);
+                for (let sourceIndex = 0, uploadIndex = 0; sourceIndex < sourceData.length; sourceIndex += 3, uploadIndex += 4) {
+                    uploadData[uploadIndex] = sourceData[sourceIndex];
+                    uploadData[uploadIndex + 1] = sourceData[sourceIndex + 1];
+                    uploadData[uploadIndex + 2] = sourceData[sourceIndex + 2];
+                    uploadData[uploadIndex + 3] = 255;
+                }
+                return uploadData;
+            }
+            case TextureFormat.R16G16B16: {
+                const sourceData = new Uint16Array(source.buffer, source.byteOffset, pixelCount * 3);
+                const uploadData = new Uint16Array(pixelCount * 4);
+                for (let sourceIndex = 0, uploadIndex = 0; sourceIndex < sourceData.length; sourceIndex += 3, uploadIndex += 4) {
+                    uploadData[uploadIndex] = sourceData[sourceIndex];
+                    uploadData[uploadIndex + 1] = sourceData[sourceIndex + 1];
+                    uploadData[uploadIndex + 2] = sourceData[sourceIndex + 2];
+                    uploadData[uploadIndex + 3] = 0x3c00;
+                }
+                return uploadData;
+            }
+            case TextureFormat.R32G32B32: {
+                const sourceData = new Float32Array(source.buffer, source.byteOffset, pixelCount * 3);
+                const uploadData = new Float32Array(pixelCount * 4);
+                for (let sourceIndex = 0, uploadIndex = 0; sourceIndex < sourceData.length; sourceIndex += 3, uploadIndex += 4) {
+                    uploadData[uploadIndex] = sourceData[sourceIndex];
+                    uploadData[uploadIndex + 1] = sourceData[sourceIndex + 1];
+                    uploadData[uploadIndex + 2] = sourceData[sourceIndex + 2];
+                    uploadData[uploadIndex + 3] = 1;
+                }
+                return uploadData;
+            }
+            default:
+                return source;
+        }
+    }
+
+    private _validateTextureCopyOrigin(block: { width: number, height: number }, xOffset: number, yOffset: number): void {
+        if ((xOffset % block.width) !== 0 || (yOffset % block.height) !== 0) {
+            throw new Error(`WebGPUTextureContext: compressed texture origin must be aligned to ${block.width}x${block.height} texel blocks.`);
+        }
+    }
+
     setTexturePixelsData(texture: WebGPUInternalTex, source: ArrayBufferView, premultiplyAlpha: boolean, invertY: boolean): void {
         if (!source) return;
         const imageCopy: GPUImageCopyTextureTagged = {
@@ -886,22 +947,11 @@ export class WebGPUTextureContext implements ITextureContext {
             mipLevel: 0,
             premultipliedAlpha: premultiplyAlpha,
         }
-        const block = this._getBlockInformationFromFormat(texture._webGPUFormat);
-        const bytesPerRow = Math.ceil(texture.width / block.width) * block.length;
-        const height = texture.height;
-        const dataLayout: GPUImageDataLayout = {
-            offset: 0,
-            bytesPerRow: bytesPerRow,
-            rowsPerImage: height
-        }
-        const size: GPUExtent3DStrict = {
-            width: Math.ceil(texture.width / block.width) * block.width,
-            height: Math.ceil(height / block.height) * block.height,
-            depthOrArrayLayers: texture.depth
-        }
+        const { dataLayout, size } = this._getTextureUploadParams(texture._webGPUFormat, texture.width, texture.height, texture.depth);
+        const uploadSource = this._convertToWebGPUUploadData(texture.format, source, texture.width * texture.height * texture.depth);
 
         const device = WebGPURenderEngine._instance.getDevice();
-        device.queue.writeTexture(imageCopy, source.buffer, dataLayout, size);
+        device.queue.writeTexture(imageCopy, uploadSource, dataLayout, size);
 
         //PremultiplyAlpha
         if (premultiplyAlpha)
@@ -923,21 +973,13 @@ export class WebGPUTextureContext implements ITextureContext {
                 y: yOffset,
             },
         }
-        const block = this._getBlockInformationFromFormat(texture._webGPUFormat);
-        const bytesPerRow = Math.ceil(width / block.width) * block.length;
-        const dataLayout: GPUImageDataLayout = {
-            offset: 0,
-            bytesPerRow: bytesPerRow,
-            rowsPerImage: height
-        }
-        const size = {
-            width: Math.ceil(width / block.width) * block.width,
-            height: Math.ceil(height / block.height) * block.height,
-            depthOrArrayLayers: texture.depth
-        }
+        const { block, dataLayout, size } = this._getTextureUploadParams(texture._webGPUFormat, width, height, texture.depth);
+        if (block.width > 1 || block.height > 1)
+            this._validateTextureCopyOrigin(block, xOffset, yOffset);
+        const uploadSource = this._convertToWebGPUUploadData(texture.format, source, width * height * texture.depth);
 
         const device = WebGPURenderEngine._instance.getDevice();
-        device.queue.writeTexture(imageCopy, source.buffer, dataLayout, size);
+        device.queue.writeTexture(imageCopy, uploadSource, dataLayout, size);
 
         //PremultiplyAlpha
         if (premultiplyAlpha)
@@ -975,24 +1017,12 @@ export class WebGPUTextureContext implements ITextureContext {
 
         for (let index = 0; index < mipmapCount; index++) {
 
-            const block = this._getBlockInformationFromFormat(texture._webGPUFormat);
-            const bytesPerRow = Math.ceil(mipmapWidth / block.width) * block.length;
-
-            const size = {
-                width: Math.ceil(mipmapWidth / block.width) * block.width,
-                height: Math.ceil(mipmapHeight / block.height) * block.height,
-                depthOrArrayLayers: texture.depth
-            };
+            const { dataLayout, size } = this._getTextureUploadParams(texture._webGPUFormat, mipmapWidth, mipmapHeight, texture.depth);
 
             const imageCopy: GPUImageCopyTextureTagged = {
                 texture: texture.resource,
                 mipLevel: index,
                 premultipliedAlpha: premultiplyAlpha
-            }
-            const dataLayout: GPUImageDataLayout = {
-                offset: 0,
-                bytesPerRow: bytesPerRow,
-                rowsPerImage: mipmapHeight
             }
 
             if (compressed) {
@@ -1006,7 +1036,8 @@ export class WebGPUTextureContext implements ITextureContext {
                 let dataLength = mipmapWidth * mipmapHeight * formatParams.channels;
 
                 let sourceData = new dataTypeConstur(source, dataOffset, dataLength);
-                device.queue.writeTexture(imageCopy, sourceData, dataLayout, size);
+                const uploadSource = this._convertToWebGPUUploadData(texture.format, sourceData, mipmapWidth * mipmapHeight);
+                device.queue.writeTexture(imageCopy, uploadSource, dataLayout, size);
 
                 dataOffset += dataLength * channelsByte;
             }
@@ -1039,14 +1070,7 @@ export class WebGPUTextureContext implements ITextureContext {
         const imageSize = new Int32Array(source, dataOffset, 1)[0];
         dataOffset += 4;
 
-        const block = this._getBlockInformationFromFormat(texture._webGPUFormat);
-        const bytesPerRow = Math.ceil(mipmapWidth / block.width) * block.length;
-
-        const size = {
-            width: Math.ceil(mipmapWidth / block.width) * block.width,
-            height: Math.ceil(mipmapHeight / block.height) * block.height,
-            depthOrArrayLayers: texture.depth
-        };
+        const { dataLayout, size } = this._getTextureUploadParams(texture._webGPUFormat, mipmapWidth, mipmapHeight, texture.depth);
 
         const imageCopy: GPUImageCopyTextureTagged = {
             texture: texture.resource,
@@ -1056,13 +1080,10 @@ export class WebGPUTextureContext implements ITextureContext {
 
         let sourceData = new Uint8Array(source, dataOffset, imageSize);
 
-        const dataLayout: GPUImageDataLayout = {
-            offset: 0,
-            bytesPerRow: bytesPerRow,
-            rowsPerImage: mipmapHeight
-        }
-
-        device.queue.writeTexture(imageCopy, sourceData, dataLayout, size);
+        const uploadSource = compressed
+            ? sourceData
+            : this._convertToWebGPUUploadData(texture.format, sourceData, mipmapWidth * mipmapHeight);
+        device.queue.writeTexture(imageCopy, uploadSource, dataLayout, size);
 
         dataOffset += imageSize;
         dataOffset += 3 - ((imageSize + 3) % 4);
@@ -1109,6 +1130,9 @@ export class WebGPUTextureContext implements ITextureContext {
     }
     setCubePixelsData(texture: WebGPUInternalTex, source: ArrayBufferView[], premultiplyAlpha: boolean, invertY: boolean): void {
         if (!source) return;
+        const width = texture.width;
+        const height = texture.height;
+        const { dataLayout, size } = this._getTextureUploadParams(texture._webGPUFormat, width, height, 1);
         for (let index = 0; index < 6; index++) {
             const sourceData = source[index];
             if (sourceData) {
@@ -1122,21 +1146,8 @@ export class WebGPUTextureContext implements ITextureContext {
                         z: WebGPUCubeMap[index]
                     }
                 }
-                const width = texture.width;
-                const height = texture.height;
-                const block = this._getBlockInformationFromFormat(texture._webGPUFormat);
-                const bytesPerRow = Math.ceil(width / block.width) * block.length;
-                const dataLayout: GPUImageDataLayout = {
-                    offset: 0,
-                    bytesPerRow: bytesPerRow,
-                    rowsPerImage: height
-                }
-                const size = {
-                    width: Math.ceil(width / block.width) * block.width,
-                    height: Math.ceil(height / block.height) * block.height,
-                    depthOrArrayLayers: 1
-                }
-                WebGPURenderEngine._instance.getDevice().queue.writeTexture(imageCopy, sourceData.buffer, dataLayout, size);
+                const uploadSource = this._convertToWebGPUUploadData(texture.format, sourceData, width * height);
+                WebGPURenderEngine._instance.getDevice().queue.writeTexture(imageCopy, uploadSource, dataLayout, size);
             }
         }
 
@@ -1151,6 +1162,9 @@ export class WebGPUTextureContext implements ITextureContext {
     setCubeSubPixelData(texture: WebGPUInternalTex, source: ArrayBufferView[], mipmapLevel: number, generateMipmap: boolean, xOffset: number, yOffset: number, width: number, height: number, premultiplyAlpha: boolean, invertY: boolean): void {
         if (!source) return;
         generateMipmap = generateMipmap && mipmapLevel === 0;
+        const { block, dataLayout, size } = this._getTextureUploadParams(texture._webGPUFormat, width, height, 1);
+        if (block.width > 1 || block.height > 1)
+            this._validateTextureCopyOrigin(block, xOffset, yOffset);
         for (let index = 0; index < 6; index++) {
             const sourceData = source[index];
             if (sourceData) {
@@ -1164,19 +1178,8 @@ export class WebGPUTextureContext implements ITextureContext {
                         z: WebGPUCubeMap[index]
                     }
                 }
-                const block = this._getBlockInformationFromFormat(texture._webGPUFormat);
-                const bytesPerRow = Math.ceil(width / block.width) * block.length;
-                const dataLayout: GPUImageDataLayout = {
-                    offset: 0,
-                    bytesPerRow: bytesPerRow,
-                    rowsPerImage: height
-                }
-                const size = {
-                    width: Math.ceil(width / block.width) * block.width,
-                    height: Math.ceil(height / block.height) * block.height,
-                    depthOrArrayLayers: 1
-                }
-                WebGPURenderEngine._instance.getDevice().queue.writeTexture(imageCopy, sourceData.buffer, dataLayout, size);
+                const uploadSource = this._convertToWebGPUUploadData(texture.format, sourceData, width * height);
+                WebGPURenderEngine._instance.getDevice().queue.writeTexture(imageCopy, uploadSource, dataLayout, size);
             }
         }
 
@@ -1215,15 +1218,7 @@ export class WebGPUTextureContext implements ITextureContext {
             dataOffset += 4;
 
             for (let face = 0; face < 6; face++) {
-
-                const block = this._getBlockInformationFromFormat(texture._webGPUFormat);
-                const bytesPerRow = Math.ceil(mipmapWidth / block.width) * block.length;
-
-                const size = {
-                    width: Math.ceil(mipmapWidth / block.width) * block.width,
-                    height: Math.ceil(mipmapHeight / block.height) * block.height,
-                    depthOrArrayLayers: 1
-                };
+                const { dataLayout, size } = this._getTextureUploadParams(texture._webGPUFormat, mipmapWidth, mipmapHeight, 1);
 
                 const imageCopy: GPUImageCopyTextureTagged = {
                     texture: texture.resource,
@@ -1236,12 +1231,6 @@ export class WebGPUTextureContext implements ITextureContext {
                     }
                 }
 
-                const dataLayout: GPUImageDataLayout = {
-                    offset: 0,
-                    bytesPerRow: bytesPerRow,
-                    rowsPerImage: mipmapHeight
-                }
-
                 if (compressed) {
                     let sourceData = new Uint8Array(source, dataOffset, imageSize);
                     device.queue.writeTexture(imageCopy, sourceData, dataLayout, size);
@@ -1250,8 +1239,8 @@ export class WebGPUTextureContext implements ITextureContext {
                     let pixelParams = this._getFormatPixelsParams(ktxInfo.format);
                     let typedSize = imageSize / pixelParams.typedSize;
                     let sourceData = new pixelParams.dataTypedCons(source, dataOffset, typedSize);
-
-                    device.queue.writeTexture(imageCopy, sourceData, dataLayout, size);
+                    const uploadSource = this._convertToWebGPUUploadData(texture.format, sourceData, mipmapWidth * mipmapHeight);
+                    device.queue.writeTexture(imageCopy, uploadSource, dataLayout, size);
                 }
 
                 dataOffset += imageSize;
@@ -1290,15 +1279,7 @@ export class WebGPUTextureContext implements ITextureContext {
             let mipmapWidth = width;
             let mipmapHeight = height;
             for (let index = 0; index < mipmapCount; index++) {
-
-                const block = this._getBlockInformationFromFormat(texture._webGPUFormat);
-                const bytesPerRow = Math.ceil(mipmapWidth / block.width) * block.length;
-
-                const size = {
-                    width: Math.ceil(mipmapWidth / block.width) * block.width,
-                    height: Math.ceil(mipmapHeight / block.height) * block.height,
-                    depthOrArrayLayers: 1
-                };
+                const { dataLayout, size } = this._getTextureUploadParams(texture._webGPUFormat, mipmapWidth, mipmapHeight, 1);
 
                 const imageCopy: GPUImageCopyTextureTagged = {
                     texture: texture.resource,
@@ -1311,12 +1292,6 @@ export class WebGPUTextureContext implements ITextureContext {
                     }
                 }
 
-                const dataLayout: GPUImageDataLayout = {
-                    offset: 0,
-                    bytesPerRow: bytesPerRow,
-                    rowsPerImage: mipmapHeight
-                }
-
                 if (compressed) {
                     let dataLength = Math.max(4, mipmapWidth) / 4 * Math.max(4, mipmapHeight) / 4 * blockBytes;
                     let sourceData = new Uint8Array(source, dataOffset, dataLength);
@@ -1327,7 +1302,8 @@ export class WebGPUTextureContext implements ITextureContext {
                 else {
                     let dataLength = mipmapWidth * mipmapHeight * formatParams.channels;
                     let sourceData = new dataTypeConstur(source, dataOffset, dataLength);
-                    device.queue.writeTexture(imageCopy, sourceData, dataLayout, size);
+                    const uploadSource = this._convertToWebGPUUploadData(texture.format, sourceData, mipmapWidth * mipmapHeight);
+                    device.queue.writeTexture(imageCopy, uploadSource, dataLayout, size);
 
                     dataOffset += dataLength * channelsByte;
                 }
@@ -1390,6 +1366,7 @@ export class WebGPUTextureContext implements ITextureContext {
         switch (format) {
             case TextureFormat.ETC2SRGB:
             case TextureFormat.ETC2SRGB_Alpha8:
+            case TextureFormat.ETC2SRGB_Alpha1:
             case TextureFormat.ASTC4x4SRGB:
             case TextureFormat.ASTC6x6SRGB:
             case TextureFormat.ASTC8x8SRGB:
