@@ -6,6 +6,9 @@ import { WebGPURenderEngine } from "./WebGPURenderEngine";
 export class WebGPUBuffer {
     _source: GPUBuffer;
     _usage: GPUBufferUsageFlags;
+    /** Logical byte length requested by the engine. */
+    _byteLength: number = 0;
+    /** Physical GPU allocation size, rounded up to WebGPU's 4-byte copy alignment. */
     _size: number = 0;
 
     private _isCreate: boolean = false;
@@ -20,6 +23,7 @@ export class WebGPUBuffer {
     globalId: number;
 
     constructor(usage: GPUBufferUsageFlags, byteSize: number = 0, mappedAtCreation: boolean = false) {
+        this._byteLength = byteSize;
         this._size = roundUp(byteSize, 4);
         this._usage = usage;
         this._mappedAtCreation = mappedAtCreation;
@@ -65,6 +69,7 @@ export class WebGPUBuffer {
             this._size = size;
             this._create();
         }
+        this._byteLength = length;
     }
 
     private _create() {
@@ -80,42 +85,55 @@ export class WebGPUBuffer {
             LayaGL.statAgent.recordCountData(this._statistics_RC_Buffer, 1);
     }
 
-    setData(srcData: ArrayBuffer | ArrayBufferView, srcOffset: number) {
-        let size = 0, offset = 0;
-        let buffer = (srcData as ArrayBufferView).buffer;
-        if (buffer) {
-            offset = (srcData as ArrayBufferView).byteOffset + srcOffset;
-            size = roundUp(srcData.byteLength, 4);
-            if (size > srcData.byteLength) {
-                const buffer2 = new ArrayBuffer(size);
-                new Uint8Array(buffer2).set(new Uint8Array(buffer, offset, srcData.byteLength));
-                buffer = buffer2;
-                offset = 0;
+    private _getByteView(srcData: ArrayBuffer | ArrayBufferView, srcOffset: number, byteLength: number): Uint8Array {
+        if (ArrayBuffer.isView(srcData)) {
+            return new Uint8Array(srcData.buffer, srcData.byteOffset + srcOffset, byteLength);
+        }
+        return new Uint8Array(srcData, srcOffset, byteLength);
+    }
+
+    private _writeData(srcData: ArrayBuffer | ArrayBufferView, srcOffset: number, byteLength: number, dstOffset: number): number {
+        let writeBytes = this._getByteView(srcData, srcOffset, byteLength);
+
+        if (dstOffset < 0 || dstOffset + byteLength > this._byteLength) {
+            throw new Error("WebGPUBuffer: destination range exceeds the buffer length.");
+        }
+        if ((dstOffset & 3) !== 0) {
+            throw new Error("WebGPUBuffer: destination offset must be a multiple of 4 bytes.");
+        }
+
+        let writeSize = byteLength;
+
+        if ((writeSize & 3) !== 0) {
+            const isLogicalTail = dstOffset + byteLength === this._byteLength;
+            if (!isLogicalTail) {
+                throw new Error("WebGPUBuffer: write size must be a multiple of 4 bytes except at the buffer end.");
             }
+
+            writeSize = roundUp(writeSize, 4);
+            const staging = new Uint8Array(writeSize);
+            staging.set(writeBytes);
+            writeBytes = staging;
+        }
+
+        if (writeSize > 0) {
             if (this._mappedAtCreation) {
-                new Uint8Array(this._source.getMappedRange(0, size)).set(new Uint8Array(buffer, offset, size));
+                // getMappedRange offsets must be 8-byte aligned. Use the full mapping and
+                // apply the byte offset to the view instead.
+                new Uint8Array(this._source.getMappedRange()).set(writeBytes, dstOffset);
                 this._mappedAtCreation = false;
                 this._source.unmap();
             } else {
-                WebGPURenderEngine._instance.getDevice().queue.writeBuffer(this._source, 0, buffer, offset, size);
-            }
-        } else {
-            offset = srcOffset;
-            size = roundUp(srcData.byteLength - offset, 4);
-            if (size > srcData.byteLength - offset) {
-                const buffer2 = new ArrayBuffer(size);
-                new Uint8Array(buffer2).set(new Uint8Array(srcData as ArrayBuffer, offset, srcData.byteLength - offset));
-                srcData = buffer2;
-                offset = 0;
-            }
-            if (this._mappedAtCreation) {
-                new Uint8Array(this._source.getMappedRange(0, size)).set(new Uint8Array(srcData as ArrayBuffer, offset, size));
-                this._mappedAtCreation = false;
-                this._source.unmap();
-            } else {
-                WebGPURenderEngine._instance.getDevice().queue.writeBuffer(this._source, 0, srcData, offset, size);
+                // Uint8Array makes dataOffset and size unambiguously byte-based.
+                WebGPURenderEngine._instance.getDevice().queue.writeBuffer(this._source, dstOffset, writeBytes, 0, writeSize);
             }
         }
+
+        return writeSize;
+    }
+
+    setData(srcData: ArrayBuffer | ArrayBufferView, dstOffset: number = 0) {
+        const size = this._writeData(srcData, 0, srcData.byteLength, dstOffset);
         LayaGL.statAgent.recordCTData(StatElement.CT_BufferUploadCount, 1);
         LayaGL.statAgent.recordCTData(this._statistics_BufferUpload, 1);
         if (this._statistics_BufferUpload == StatElement.CT_UBOBufferUploadCount) {
@@ -124,37 +142,7 @@ export class WebGPUBuffer {
     }
 
     setDataEx(srcData: ArrayBuffer | ArrayBufferView, srcOffset: number, byteLength: number, dstOffset: number = 0) {
-        let size = 0, offset = 0;
-        let buffer = (srcData as ArrayBufferView).buffer;
-        if (buffer) {
-            offset = (srcData as ArrayBufferView).byteOffset + srcOffset;
-            size = roundUp(srcData.byteLength, 4);
-            if (size > srcData.byteLength) {
-                const buffer2 = new ArrayBuffer(size);
-                new Uint8Array(buffer2).set(new Uint8Array(buffer, offset, srcData.byteLength));
-                buffer = buffer2;
-                offset = 0;
-            }
-            if (this._mappedAtCreation) {
-                new Uint8Array(this._source.getMappedRange(dstOffset, size)).set(new Uint8Array(buffer, offset, size));
-                this._mappedAtCreation = false;
-                this._source.unmap();
-            } else WebGPURenderEngine._instance.getDevice().queue.writeBuffer(this._source, dstOffset, buffer, offset, byteLength);
-        } else {
-            offset = srcOffset;
-            size = roundUp(byteLength, 4);
-            if (size > byteLength) {
-                const buffer2 = new ArrayBuffer(size);
-                new Uint8Array(buffer2).set(new Uint8Array(srcData as ArrayBuffer, offset, byteLength));
-                srcData = buffer2;
-                offset = 0;
-            }
-            if (this._mappedAtCreation) {
-                new Uint8Array(this._source.getMappedRange(dstOffset, size)).set(new Uint8Array(srcData as ArrayBuffer, offset, size));
-                this._mappedAtCreation = false;
-                this._source.unmap();
-            } else WebGPURenderEngine._instance.getDevice().queue.writeBuffer(this._source, dstOffset, srcData, offset, size);
-        }
+        this._writeData(srcData, srcOffset, byteLength, dstOffset);
         LayaGL.statAgent.recordCTData(StatElement.CT_BufferUploadCount, 1);
         LayaGL.statAgent.recordCTData(this._statistics_BufferUpload, 1);
     }
@@ -211,7 +199,9 @@ export class WebGPUBuffer {
             this._source.destroy();
             this._source = null;
             this._memorychange(-this._size);
+            this._byteLength = 0;
             this._size = 0;
+            this._isCreate = false;
             LayaGL.statAgent.recordCountData(StatElement.C_GPUBuffer, -1);
             if (this._statistics_RC_Buffer != null)
                 LayaGL.statAgent.recordCountData(this._statistics_RC_Buffer, -1);

@@ -15,7 +15,8 @@ export class WebGPUUniformBuffer extends WebGPUUniformBufferBase {
         this.uniformName = lable;
         let descriptor = this.descriptor = new WebGPUUniformBufferDescriptor(lable);
         descriptor.setUniforms(uniformMap);
-        let _data = this._data = new Float32Array(descriptor.byteLength);
+        this.bytelength = descriptor.byteLength;
+        let _data = this._data = new Float32Array(descriptor.byteLength / 4);
         let buffer = _data.buffer;
         for (const [key, uniform] of descriptor.uniforms) {
             uniform.view = new uniform.dataView(buffer, uniform.offset, uniform.viewByteLength / uniform.dataView.BYTES_PER_ELEMENT);
@@ -49,7 +50,7 @@ export class WebGPUUniformBuffer extends WebGPUUniformBufferBase {
             WebGPUUniformBufferBase.device.queue.writeBuffer(this._gpuBuffer, 0, this._data, 0, this._data.length);
             this.needUpload = false;
             LayaGL.statAgent.recordCTData(StatElement.CT_UBOBufferUploadCount, 1);
-            LayaGL.statAgent.recordCTData(StatElement.CT_UBOBufferUploadMemory, this._data.length / 1048576);
+            LayaGL.statAgent.recordCTData(StatElement.CT_UBOBufferUploadMemory, this._data.byteLength / 1048576);
               LayaGL.statAgent.recordCTData(StatElement.CT_BufferUploadCount, 1);
         }
 
