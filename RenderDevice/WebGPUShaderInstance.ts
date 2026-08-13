@@ -13,6 +13,7 @@ import { LayaGL } from "../../../layagl/LayaGL";
 import { WebGPUCommandUniformMap } from "./WebGPUCommandUniformMap";
 import { WebGPURenderContext2D } from "../2DRenderPass/WebGPURenderContext2D";
 import { WebGPUBlendStateCache } from "./WebGPURenderPipelineHelper";
+import { createWebGEGLSLShaderModule, isWebGEGLSLSupportEnabled, WebGEGLSLShaderStage } from "./WebGPUVendorFeatures";
 
 
 /**
@@ -147,7 +148,10 @@ export class WebGPUShaderInstance implements IShaderInstance {
             }
         }
 
-        {
+        if (isWebGEGLSLSupportEnabled(device)) {
+            this._vsShader = createWebGEGLSLShaderModule(device, glslObj.vertex, "vertex", this.name);
+            this._fsShader = createWebGEGLSLShaderModule(device, glslObj.fragment, "fragment", this.name);
+        } else {
             let vertexSpvRes = engine.shaderCompiler.glslang.glsl450_to_spirv(glslObj.vertex, "vertex");
             if (!vertexSpvRes.success) {
                 let subShader = this._shaderPass._owner;
@@ -183,21 +187,6 @@ export class WebGPUShaderInstance implements IShaderInstance {
             }
 
 
-            this._vsShader.getCompilationInfo().then(info => {
-                if (info.messages.length > 0) {
-                    let subShader = this._shaderPass._owner;
-                    let shader = subShader._owner;
-                    let subIndex = shader._subShaders.indexOf(subShader);
-                    let passIndex = subShader._passes.indexOf(this._shaderPass);
-                    console.group(`Vertex shader compilation details for ${shader.name}_s${subIndex}_p${passIndex}:`);
-                    for (const msg of info.messages) {
-                        const type = msg.type === "error" ? "ERROR" : "WARNING";
-                        console.warn(`${type} [${msg.lineNum}:${msg.linePos}]: ${msg.message}`);
-                    }
-                    console.groupEnd();
-                }
-            });
-
             if (!WebGPURenderEngine._instance.useSPRIV) {
                 let fragmentWgsl = engine.shaderCompiler.naga.spirv_to_wgsl(fragmentSpv, false);
                 this._fsShader = device.createShaderModule({ label: this.name, code: fragmentWgsl });
@@ -205,20 +194,8 @@ export class WebGPUShaderInstance implements IShaderInstance {
                 this._fsShader = device.createShaderModule({ label: this.name, spv: fragmentSpv.buffer } as any);
             }
 
-            this._fsShader.getCompilationInfo().then(info => {
-                if (info.messages.length > 0) {
-                    let subShader = this._shaderPass._owner;
-                    let shader = subShader._owner;
-                    let subIndex = shader._subShaders.indexOf(subShader);
-                    let passIndex = subShader._passes.indexOf(this._shaderPass);
-                    console.group(`Fragment shader compilation details for ${shader.name}_s${subIndex}_p${passIndex}:`);
-                    for (const msg of info.messages) {
-                        const type = msg.type === "error" ? "ERROR" : "WARNING";
-                        console.warn(`${type} [${msg.lineNum}:${msg.linePos}]: ${msg.message}`);
-                    }
-                    console.groupEnd();
-                }
-            });
+            this._logCompilationInfo(this._vsShader, "vertex");
+            this._logCompilationInfo(this._fsShader, "fragment");
         }
 
         {
@@ -251,6 +228,32 @@ export class WebGPUShaderInstance implements IShaderInstance {
         }
 
         this.complete = true;
+    }
+
+    private _logCompilationInfo(module: GPUShaderModule, stage: WebGEGLSLShaderStage): void {
+        if (!module || typeof module.getCompilationInfo !== "function") {
+            return;
+        }
+
+        module.getCompilationInfo().then(info => {
+            if (info.messages.length === 0) {
+                return;
+            }
+
+            const subShader = this._shaderPass._owner;
+            const shader = subShader._owner;
+            const subIndex = shader._subShaders.indexOf(subShader);
+            const passIndex = subShader._passes.indexOf(this._shaderPass);
+            const stageName = stage === "vertex" ? "Vertex" : "Fragment";
+            console.group(`${stageName} shader compilation details for ${shader.name}_s${subIndex}_p${passIndex}:`);
+            for (const msg of info.messages) {
+                const type = msg.type === "error" ? "ERROR" : "WARNING";
+                console.warn(`${type} [${msg.lineNum}:${msg.linePos}]: ${msg.message}`);
+            }
+            console.groupEnd();
+        }, error => {
+            console.warn(`WebGPU: getCompilationInfo rejected for ${stage} shader ${this.name}.`, error);
+        });
     }
 
     private _generateMaterialCommandMap() {
