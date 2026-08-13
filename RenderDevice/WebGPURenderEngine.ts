@@ -18,6 +18,7 @@ import { WebGPUShaderData } from "./WebGPUShaderData";
 import { WebGPUGlobal } from "./WebGPUStatis/WebGPUGlobal";
 import { WebGPUTextureContext, WebGPUTextureFormat } from "./WebGPUTextureContext";
 import { WebGPUBufferManager } from "./WebGPUUniform/WebGPUBufferManager";
+import { isWebGEGLSLSupportEnabled, requestWebGEGLSLSupport } from "./WebGPUVendorFeatures";
 
 export class WebGPUConfig {
     /**
@@ -141,9 +142,10 @@ export class WebGPURenderEngine extends EventDispatcher implements IRenderEngine
             throw 'Could not retrieve a WebGPU adapter (adapter is null).';
         } else {
             this._adapter = adapter;
-            const deviceDescriptor = this._config.deviceDescriptor;
+            const deviceDescriptor = this._config.deviceDescriptor || (this._config.deviceDescriptor = {});
             this._adapterSupportedExtensions = [];
             this._adapter.features?.forEach(feature => this._adapterSupportedExtensions.push(feature as GPUFeatureName));
+            requestWebGEGLSLSupport(adapter, deviceDescriptor);
             if (deviceDescriptor?.requiredFeatures) {
                 const requestedExtensions = deviceDescriptor.requiredFeatures;
                 const validExtensions: GPUFeatureName[] = [];
@@ -215,6 +217,9 @@ export class WebGPURenderEngine extends EventDispatcher implements IRenderEngine
         this._device.features.forEach(element => {
             this._deviceEnabledExtensions.push(element as GPUFeatureName);
         });
+        if (isWebGEGLSLSupportEnabled(this._device)) {
+            console.log("WebGPU: Huawei WebGE native GLSL shader modules enabled.");
+        }
         this._device.addEventListener('uncapturederror', this._unCapturedErrorCall);
         this._device.lost.then(this._deviceLostCall);
     }
