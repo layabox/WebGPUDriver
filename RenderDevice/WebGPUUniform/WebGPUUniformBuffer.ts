@@ -47,7 +47,7 @@ export class WebGPUUniformBuffer extends WebGPUUniformBufferBase {
 
     upload(): void {
         if (this.needUpload) {
-            WebGPUUniformBufferBase.device.queue.writeBuffer(this._gpuBuffer, 0, this._data, 0, this._data.length);
+            WebGPUUniformBufferBase.device.queue.writeBuffer(this._gpuBuffer, 0, this._data);
             this.needUpload = false;
             LayaGL.statAgent.recordCTData(StatElement.CT_UBOBufferUploadCount, 1);
             LayaGL.statAgent.recordCTData(StatElement.CT_UBOBufferUploadMemory, this._data.byteLength / 1048576);
@@ -57,6 +57,16 @@ export class WebGPUUniformBuffer extends WebGPUUniformBufferBase {
     }
 
     destroy(): void {
+        this.needUpload = false;
+        this._GPUBindGroupEntry = null;
+        if (this._gpuBuffer) {
+            this._gpuBuffer.destroy();
+            this._gpuBuffer = null;
+        }
+        if (this.descriptor) {
+            this.descriptor.destroy();
+            this.descriptor = null;
+        }
         this._data = null;
     }
 
