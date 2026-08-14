@@ -23,7 +23,7 @@ import { WebGPUGlobalPipeLineCacheInfo } from "../RenderDevice/WebGPURenderDevic
 import { WebGPURenderEngine } from "../RenderDevice/WebGPURenderEngine";
 import { WebGPURenderPassHelper } from "../RenderDevice/WebGPURenderPassHelper";
 import { WebGPUShaderData } from "../RenderDevice/WebGPUShaderData";
-import { WebGPUUniformBufferBase } from "../RenderDevice/WebGPUUniform/WebGPUUniformBufferBase";
+import { IWebGPUUniformBuffer } from "../RenderDevice/WebGPUUniform/IWebGPUUniformBuffer";
 import { WebGPURenderElement2D } from "./WebGPURenderElement2D";
 
 /**
@@ -51,7 +51,7 @@ export class WebGPURenderContext2D implements IRenderContext2D {
 
     private renderCommand: WebGPURenderCommandEncoder = new WebGPURenderCommandEncoder(); //渲染命令编码器
 
-    private _passUniformBuffer: WebGPUUniformBufferBase;
+    private _passUniformBuffer: IWebGPUUniformBuffer;
 
     _cacheGlobalDefines: WebDefineDatas = new WebDefineDatas();
 
@@ -215,8 +215,9 @@ export class WebGPURenderContext2D implements IRenderContext2D {
     private _start() {
         this._setScreenRT();
         this._destRT = this._destRT || WebGPURenderEngine._instance._screenRT;
+        const clearFlag = this._needClearColor ? RenderClearFlag.Color | RenderClearFlag.Stencil : RenderClearFlag.Nothing;
         const renderPassDesc: GPURenderPassDescriptor
-            = WebGPURenderPassHelper.getDescriptor(this._destRT, this._needClearColor ? RenderClearFlag.Color : RenderClearFlag.Nothing, this._clearColor);
+            = WebGPURenderPassHelper.getDescriptor(this._destRT, clearFlag, this._clearColor);
         this.renderCommand.startRender(renderPassDesc);
         this.renderCommand.setViewport(this._viewport.x, this._viewport.y, this._viewport.width, this._viewport.height, 0, 1);
         this._needClearColor = false;

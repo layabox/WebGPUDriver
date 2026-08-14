@@ -1,3 +1,4 @@
+import { Stat } from "../../../utils/Stat";
 import { LayaGL } from "../../../layagl/LayaGL";
 import { Texture2D } from "../../../resource/Texture2D";
 import { TextureCube } from "../../../resource/TextureCube";
@@ -9,7 +10,7 @@ import { WebGPUCommandUniformMap } from "./WebGPUCommandUniformMap";
 import { WebGPUInternalTex } from "./WebGPUInternalTex";
 import { WebGPURenderEngine } from "./WebGPURenderEngine";
 import { WebGPUShaderData } from "./WebGPUShaderData";
-import { WebGPUUniformBufferBase } from "./WebGPUUniform/WebGPUUniformBufferBase";
+import { IWebGPUUniformBuffer } from "./WebGPUUniform/IWebGPUUniformBuffer";
 
 const empthArray: string[] = [];
 
@@ -277,7 +278,7 @@ export class WebGPUBindGroupCache {
             let propertyID = info.properties[index];
 
             let blockName = info.values[index];
-            let value: WebGPUUniformBufferBase | WebGPUInternalTex;
+            let value: IWebGPUUniformBuffer | WebGPUInternalTex;
             if (commands.indexOf(blockName) >= 0) {
                 value = shaderData._data[propertyID];
             }
@@ -286,7 +287,7 @@ export class WebGPUBindGroupCache {
             }
 
             if (layoutEntry.buffer) {
-                let buffer = value as WebGPUUniformBufferBase;
+                let buffer = value as IWebGPUUniformBuffer;
 
                 cacheKey += `_${buffer.globalId}`;
 

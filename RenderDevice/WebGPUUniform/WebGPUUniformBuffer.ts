@@ -1,22 +1,34 @@
 import { LayaGL } from "../../../../layagl/LayaGL";
 import { StatElement } from "../../../../layagl/StatisticsContext";
 import { UniformProperty } from "../../../DriverDesign/RenderDevice/CommandUniformMap";
+import { UniformBufferWriter } from "../../../DriverDesign/RenderDevice/UniformBufferManager/UniformBufferWriter";
 import { WebGPURenderEngine } from "../WebGPURenderEngine";
-import { WebGPUUniformBufferBase, WebGPUUniformBufferDescriptor } from "./WebGPUUniformBufferBase";
-export class WebGPUUniformBuffer extends WebGPUUniformBufferBase {
+import { WebGPUGlobal } from "../WebGPUStatis/WebGPUGlobal";
+import { IWebGPUUniformBuffer } from "./IWebGPUUniformBuffer";
+import { WebGPUUniformBufferDescriptor } from "./WebGPUUniformBufferBase";
+
+/**
+ * 独立 UBO:自带 GPUBuffer(非池化块),extends 共享写入器。
+ */
+export class WebGPUUniformBuffer extends UniformBufferWriter implements IWebGPUUniformBuffer {
 
     lable: string;
     private _data: Float32Array;
 
     uniformName: string;
+    bytelength: number;
+
+    globalId = WebGPUGlobal.getId(this);             // BindGroup cache key(独立 buffer 不搬迁,无需刷新)
+    protected _GPUBindGroupEntry: GPUBindGroupEntry;
+    protected _gpuBuffer: GPUBuffer;
 
     constructor(lable: string, uniformMap: Map<number, UniformProperty>) {
         super();
         this.uniformName = lable;
         let descriptor = this.descriptor = new WebGPUUniformBufferDescriptor(lable);
         descriptor.setUniforms(uniformMap);
-        this.bytelength = descriptor.byteLength;
-        let _data = this._data = new Float32Array(descriptor.byteLength / 4);
+        this.bytelength = descriptor.byteLength; // byteLength 单位为字节
+        let _data = this._data = new Float32Array(descriptor.byteLength / 4); // 字节数→Float32 元素数,原先按字节数分配导致 4× 超额
         let buffer = _data.buffer;
         for (const [key, uniform] of descriptor.uniforms) {
             uniform.view = new uniform.dataView(buffer, uniform.offset, uniform.viewByteLength / uniform.dataView.BYTES_PER_ELEMENT);
@@ -47,11 +59,11 @@ export class WebGPUUniformBuffer extends WebGPUUniformBufferBase {
 
     upload(): void {
         if (this.needUpload) {
-            WebGPUUniformBufferBase.device.queue.writeBuffer(this._gpuBuffer, 0, this._data);
+            WebGPURenderEngine._instance.getDevice().queue.writeBuffer(this._gpuBuffer, 0, this._data);
             this.needUpload = false;
             LayaGL.statAgent.recordCTData(StatElement.CT_UBOBufferUploadCount, 1);
             LayaGL.statAgent.recordCTData(StatElement.CT_UBOBufferUploadMemory, this._data.byteLength / 1048576);
-              LayaGL.statAgent.recordCTData(StatElement.CT_BufferUploadCount, 1);
+            LayaGL.statAgent.recordCTData(StatElement.CT_BufferUploadCount, 1);
         }
 
     }
@@ -64,7 +76,7 @@ export class WebGPUUniformBuffer extends WebGPUUniformBufferBase {
             this._gpuBuffer = null;
         }
         if (this.descriptor) {
-            this.descriptor.destroy();
+            (this.descriptor as WebGPUUniformBufferDescriptor).destroy();
             this.descriptor = null;
         }
         this._data = null;

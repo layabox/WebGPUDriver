@@ -1461,12 +1461,25 @@ export class WebGPUTextureContext implements ITextureContext {
         const useSRGBExt = this._isSRGBFormat(colorFormat) || (sRGB && this._supportSRGB(colorFormat, false));
         const pixelByteSize = this._getGPURenderTexturePixelByteSize(colorFormat);
         const gpuColorFormat = this._getGPURenderTargetFormat(colorFormat, sRGB, false);
-        const internalRT = new WebGPUInternalRT(colorFormat, RenderTargetFormat.None, false, false, 1, useSRGBExt);
+        const depthStencilFormat = RenderTargetFormat.DEPTHSTENCIL_24_8;
+        const internalRT = new WebGPUInternalRT(colorFormat, depthStencilFormat, false, false, 1, useSRGBExt);
         internalRT._textures.push(new WebGPUInternalTex(width, height, 1, TextureDimension.Tex2D, false, 1, useSRGBExt, 1.0));
         internalRT._textures[0].format = colorFormat;
         internalRT._textures[0]._webGPUFormat = gpuColorFormat;
         internalRT._textures[0].statisAsRenderTexture();
         internalRT._textures[0].gpuMemory = this._getGPURenderTextureMemorySize(width, height, gpuColorFormat, false, pixelByteSize);
+
+        const depthPixelByteSize = this._getGPURenderTexturePixelByteSize(depthStencilFormat);
+        const gpuDepthFormat = this._getGPURenderTargetFormat(depthStencilFormat, false, false);
+        const gpuDepthDescriptor = this._getGPUTextureDescriptor(TextureDimension.Tex2D, width, height, gpuDepthFormat, 1, false, 1, false);
+        gpuDepthDescriptor.usage = GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT;
+        gpuDepthDescriptor.label = "screen depth stencil";
+        internalRT._depthTexture = new WebGPUInternalTex(width, height, 1, TextureDimension.Tex2D, false, 1, false, 1);
+        internalRT._depthTexture.format = depthStencilFormat;
+        internalRT._depthTexture.resource = this._engine.getDevice().createTexture(gpuDepthDescriptor);
+        internalRT._depthTexture._webGPUFormat = gpuDepthFormat;
+        internalRT._depthTexture.statisAsRenderTexture();
+        internalRT._depthTexture.gpuMemory = this._getGPURenderTextureMemorySize(width, height, gpuDepthFormat, false, depthPixelByteSize);
         internalRT._getCacheInfo();
         return internalRT;
     }
@@ -1531,6 +1544,9 @@ export class WebGPUTextureContext implements ITextureContext {
         );
     }
 
+    createRenderTargetArrayInternal(width: number, height: number, depth: number, colorFormat: RenderTargetFormat, depthStencilFormat: RenderTargetFormat, generateMipmap: boolean, sRGB: boolean, multiSamples: number): InternalRenderTarget {
+        throw new NotImplementedError();
+    }
     createRenderTargetCubeInternal(size: number, colorFormat: RenderTargetFormat, depthStencilFormat: RenderTargetFormat, generateMipmap: boolean, sRGB: boolean, multiSamples: number): InternalRenderTarget {
         throw new NotImplementedError();
     }

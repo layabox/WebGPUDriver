@@ -2,6 +2,7 @@ import { LayaGL } from "../../../../layagl/LayaGL";
 import { StatElement } from "../../../../layagl/StatisticsContext";
 import { UniformBufferManager } from "../../../DriverDesign/RenderDevice/UniformBufferManager/UniformBufferManager";
 import { WebGPURenderEngine } from "../WebGPURenderEngine";
+import { WebGPUBufferCluster } from "./WebGPUBufferCluster";
 
 /**
  * Uniform内存块管理
@@ -13,10 +14,15 @@ export class WebGPUBufferManager extends UniformBufferManager {
         engine.on("startFrame", this, this.startFrame);
     }
 
+    protected _createBufferCluster(size: number, blockNum: number): WebGPUBufferCluster {
+        return new WebGPUBufferCluster(size, blockNum, this);
+    }
+
     /**
      * 销毁
      */
     destroy() {
+        super.destroy();
         return false;
     }
 
@@ -45,14 +51,5 @@ export class WebGPUBufferManager extends UniformBufferManager {
         LayaGL.statAgent.recordCTData(StatElement.CT_UBOBufferUploadCount, 1);
         LayaGL.statAgent.recordCTData(StatElement.CT_UBOBufferUploadMemory, size / 1048576);
         LayaGL.statAgent.recordCTData(StatElement.CT_BufferUploadCount, 1);
-    }
-
-    /**
-     * 统计GPU内存使用量
-     * @param bytes 字节
-     */
-    statisGPUMemory(bytes: number) {
-        super.statisGPUMemory(bytes);
-
     }
 }

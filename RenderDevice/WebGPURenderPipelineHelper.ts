@@ -329,9 +329,9 @@ export class WebGPUDepthStencilState {
                 depthFailOp: stateDepthFailOp,
                 passOp: statePassOp
             };
-            state.stencilReadMask = depthStencilParam.stencilReadMask || 0xff;
-            if (depthStencilParam.stencilWrite)
-                state.stencilWriteMask = depthStencilParam.stencilWriteMask || 0xff;
+            state.stencilBack = state.stencilFront;
+            state.stencilReadMask = depthStencilParam.stencilReadMask ?? 0xff;
+            state.stencilWriteMask = depthStencilParam.stencilWrite ? (depthStencilParam.stencilWriteMask ?? 0xff) : 0x00;
         }
 
         return state;

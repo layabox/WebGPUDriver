@@ -1,112 +1,92 @@
 import { Shader3D } from "../../../../RenderEngine/RenderShader/Shader3D";
-import { UniformProperty } from "../../../DriverDesign/RenderDevice/CommandUniformMap";
-import { IUniformBufferUser } from "../../../DriverDesign/RenderDevice/UniformBufferManager/IUniformBufferUser";
-import { UniformBufferAlone } from "../../../DriverDesign/RenderDevice/UniformBufferManager/UniformBufferAlone";
+import { IUniformLayout } from "../../../DriverDesign/RenderDevice/UniformBufferManager/IUniformLayout";
 import { UniformBufferBlock } from "../../../DriverDesign/RenderDevice/UniformBufferManager/UniformBufferBlock";
-import { WebGPURenderEngine } from "../WebGPURenderEngine";
+import { UniformBufferCluster } from "../../../DriverDesign/RenderDevice/UniformBufferManager/UniformBufferCluster";
 import { WebGPUShaderData } from "../WebGPUShaderData";
 import { WebGPUGlobal } from "../WebGPUStatis/WebGPUGlobal";
-import { WebGPUBufferManager } from "./WebGPUBufferManager";
-import { WebGPUUniformBufferBase, WebGPUUniformBufferDescriptor } from "./WebGPUUniformBufferBase";
+import { IWebGPUUniformBuffer } from "./IWebGPUUniformBuffer";
+import { WebGPUUniformBufferDescriptor } from "./WebGPUUniformBufferBase";
 
-export class WebGPUSubUniformBuffer extends WebGPUUniformBufferBase implements IUniformBufferUser {
-
-    bufferBlock: UniformBufferBlock;
-
-    bufferAlone: UniformBufferAlone;
-
-    manager: WebGPUBufferManager;
-
-    offset: number;
-
-    private _owner: WebGPUShaderData;
-
+/**
+ * 内存池小块 + 写入器合体:本类即 UniformBufferBlock 子类,持 cluster 内 offset/size 与 setXxx 视图。
+ * 归属(谁 free)由创建方管理;_observers 仅用于搬迁后通知宿主 ShaderData 失效 bind group,与归属无关。
+ */
+export class WebGPUSubUniformBuffer extends UniformBufferBlock implements IWebGPUUniformBuffer {
+    private _observers: Set<WebGPUShaderData> = new Set(); // 搬迁观察者(≠ lifecycle owner)
+    private _GPUBindGroupEntry: GPUBindGroupEntry;
+    globalId = WebGPUGlobal.getId(this);             // BindGroup cache key,必须初始化;getId 每次返回新 id
     uniformName: string;
 
-    constructor(lable: string, uniformMap: Map<number, UniformProperty>, owner: WebGPUShaderData) {
-        super();
-        this.uniformName = lable;
-        let descriptor = this.descriptor = new WebGPUUniformBufferDescriptor(lable);
-        descriptor.setUniforms(uniformMap);
-        this.bytelength = descriptor.byteLength;
-        let uboManager = this.manager = WebGPURenderEngine._instance.gpuBufferMgr;
-        this.bufferBlock = uboManager.getBlock(this.bytelength, this);
-        this._reSetBindGroupEntry();
-        this._owner = owner;
-        this.notifyGPUBufferChange();
-
+    constructor(cluster: UniformBufferCluster, index: number, size: number, alignedSize: number, descriptor: IUniformLayout, observer: WebGPUShaderData) {
+        super(cluster, index, size, alignedSize);
+        this.descriptor = descriptor;
+        if (observer)
+            this._observers.add(observer);           // 创建方即观察者;借用场景传 null,由 addObserver 补
+        this._rebuildViews();
+        this._resetBindEntry();
+        this.needUpload = true;
+        this.markDirty();
     }
 
-    private _reSetBindGroupEntry() {
-        this._gpuBuffer = this.bufferBlock.cluster.buffer;
+    /** 借用者(ShaderData._cacheSubUniformBuffer)登记为搬迁观察者 */
+    addObserver(sd: WebGPUShaderData): void {
+        if (sd)
+            this._observers.add(sd);
+    }
 
-        let resource: GPUBufferBinding = {
-            buffer: this._gpuBuffer,
-            offset: this.bufferBlock.offset,
-            size: this.descriptor.byteLength,
-        };
+    /** 借用者失效时解除自己的观察登记,不影响其他 ShaderData */
+    removeObserver(sd: WebGPUShaderData): void {
+        if (sd)
+            this._observers.delete(sd);
+    }
 
-        let oldResource = this._GPUBindGroupEntry?.resource as GPUBufferBinding;
+    /** @deprecated 内部兼容入口,请使用 addObserver */
+    setObserver(sd: WebGPUShaderData): void { this.addObserver(sd); }
 
-        if (oldResource && oldResource.buffer == resource.buffer &&
-            oldResource.offset == resource.offset &&
-            oldResource.size == resource.size) {
-            return; //没有变化
-        }
+    /** @deprecated 内部兼容入口,请使用 removeObserver */
+    clearObserver(sd: WebGPUShaderData): void { this.removeObserver(sd); }
 
+    private _rebuildViews() {
+        this.descriptor.uniforms.forEach(u => {
+            const size = u.viewByteLength / u.dataView.BYTES_PER_ELEMENT;
+            u.view = new u.dataView(this.cluster.data, u.offset + this.offset, size);
+        });
+    }
+
+    private _resetBindEntry() {
         this._GPUBindGroupEntry = {
-            binding: 0,//后续自己改
-            resource: resource
-        }
-        // 更新 cache ID
-        if (oldResource) {
-            this.globalId = WebGPUGlobal.getId(this);
-        }
+            binding: 0,
+            resource: { buffer: this.cluster.buffer, offset: this.offset, size: this.size }
+        };
     }
 
+    onRelocated(info?: string) {
+        super.onRelocated(info);                     // 纠正 offset
+        this._rebuildViews();
+        this._resetBindEntry();
+        this.globalId = WebGPUGlobal.getId(this);    // 资源变了→刷新 cache key,否则复用旧 BindGroup
+        this.needUpload = true;
+        this.markDirty();
+        // 失效 key 必须用 cacheName(=descriptor.lable),不能用 uniformName(=name)。
+        const cacheName = (this.descriptor as WebGPUUniformBufferDescriptor).lable;
+        const cacheNameId = Shader3D.propertyNameToID(cacheName);
+        this._observers.forEach(observer => observer.bindGroupUpdateBuffer(cacheNameId, this));
+    }
 
     getBindGroupEntry(binding: number): GPUBindGroupEntry {
         this._GPUBindGroupEntry.binding = binding;
         return this._GPUBindGroupEntry;
     }
 
-    upload(): void {
-        this.needUpload && this.bufferBlock.needUpload();
+    upload(): void { this.needUpload && this.markDirty(); }
+
+    _onFreed() {
+        // 借用块由外部 owner 释放时,反向摘除 ShaderData 中的强引用,避免历史换绑块滞留。
+        const observers = Array.from(this._observers);
+        this._observers.clear();
+        observers.forEach(observer => observer._removeBorrowedSubUniformBuffer(this));
+        super._onFreed();
+        this._GPUBindGroupEntry = null;
     }
-
-
-    notifyGPUBufferChange(info?: string): void {
-
-        this.offset = this.bufferBlock.offset;
-
-        this.descriptor.uniforms.forEach(uniform => {
-
-            let size = uniform.viewByteLength / uniform.dataView.BYTES_PER_ELEMENT;
-            let offset = uniform.offset + this.bufferBlock.offset;
-
-            uniform.view = new uniform.dataView(this.bufferBlock.cluster.data, offset, size);
-        });
-
-        this.needUpload = true;
-        this.bufferBlock.needUpload();
-
-        if (info) {
-            this._reSetBindGroupEntry();
-            if (this._owner) {
-                let mapID = Shader3D.propertyNameToID(this.descriptor.lable);
-                this._owner && this._owner.bindGroupUpdateBuffer(mapID, this);
-            }
-
-        }
-    }
-
-    updateOver(): void {
-        this.needUpload = false;
-    }
-
-    destroy(): void {
-        //TODO destroy Buffer
-        this.manager.freeBlock(this.bufferBlock);
-    }
-
+    // 不 override destroy():释放全走基类 UniformBufferBlock.destroy()→manager.freeBlock→_onFreed
 }

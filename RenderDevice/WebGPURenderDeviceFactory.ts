@@ -24,7 +24,6 @@ import { WebGPUConfig, WebGPURenderEngine } from "./WebGPURenderEngine";
 import { WebGPURenderGeometry } from "./WebGPURenderGeometry";
 import { WebGPUShaderData } from "./WebGPUShaderData";
 import { WebGPUShaderInstance } from "./WebGPUShaderInstance";
-import { WebGPUUniformBufferBase } from "./WebGPUUniform/WebGPUUniformBufferBase";
 import { WebGPUVertexBuffer } from "./WebGPUVertexBuffer";
 import { WebGPUComputeContext } from "./compute/WebGPUComputeContext";
 import { WebGPUComputeShaderInstance } from "./compute/WebGPUComputeShaderInstance";
@@ -183,7 +182,6 @@ export class WebGPURenderDeviceFactory implements IRenderDeviceFactory {
         engine.pipelineCache = new WebGPUPipelineCache();
         LayaGL.textureContext = engine.getTextureContext();
         WebGPUShaderData.__init__();
-        WebGPUUniformBufferBase.device = engine.getDevice();
     }
 
     static globalBlockMap: { [key: string]: WebGPUCommandUniformMap } = {};

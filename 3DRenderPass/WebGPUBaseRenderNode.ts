@@ -1,9 +1,12 @@
 import { LayaGL } from "../../../layagl/LayaGL";
+import { Sprite3D } from "../../../d3/core/Sprite3D";
+import { Matrix4x4 } from "../../../maths/Matrix4x4";
 import { Vector2 } from "../../../maths/Vector2";
+import { Vector4 } from "../../../maths/Vector4";
+import type { UniformBufferField } from "../../DriverDesign/RenderDevice/UniformBufferManager/UniformBufferField";
 import { WebBaseRenderNode } from "../../RenderModuleData/WebModuleData/3D/WebBaseRenderNode";
 import { WebGPUCommandUniformMap } from "../RenderDevice/WebGPUCommandUniformMap";
 import { WebGPUShaderData } from "../RenderDevice/WebGPUShaderData";
-import { WebGPUUniformBufferBase } from "../RenderDevice/WebGPUUniform/WebGPUUniformBufferBase";
 
 export class WebGPUBaseRenderNode extends WebBaseRenderNode {
     //bindGroup的改动值
@@ -13,11 +16,11 @@ export class WebGPUBaseRenderNode extends WebBaseRenderNode {
 
     defineDataChangeFlag: Vector2 = new Vector2();
 
-    spriteUBOs: WebGPUUniformBufferBase[] = [];
-    spriteUBO0: WebGPUUniformBufferBase;
-
     declare protected _shaderData: WebGPUShaderData;
     declare protected _additionShaderData: Map<string, WebGPUShaderData>;
+
+    private _worldMatrixField: UniformBufferField;
+    private _worldInvertFrontField: UniformBufferField;
 
     customData: any;
 
@@ -26,6 +29,8 @@ export class WebGPUBaseRenderNode extends WebBaseRenderNode {
     }
     public set shaderData(value) {
         if (this._shaderData != value) {
+            this._worldMatrixField = null;
+            this._worldInvertFrontField = null;
             let oldCommandMap = this._commonUniformMap.slice();
             if (this._shaderData) {
                 //移除之前的资源绑定
@@ -34,6 +39,20 @@ export class WebGPUBaseRenderNode extends WebBaseRenderNode {
             this._shaderData = value;
             this.setCommonUniformMap(oldCommandMap);
         }
+    }
+
+    protected _setTransformWorldMatrix(value: Matrix4x4): void {
+        const field = this._worldMatrixField
+            || (this._worldMatrixField = this._shaderData.getUniformField(Sprite3D.WORLDMATRIX));
+        if (!field.setMatrix4x4(value))
+            this._shaderData.setMatrix4x4(Sprite3D.WORLDMATRIX, value);
+    }
+
+    protected _setTransformWorldInvertFront(value: Vector4): void {
+        const field = this._worldInvertFrontField
+            || (this._worldInvertFrontField = this._shaderData.getUniformField(Sprite3D.WORLDINVERTFRONT));
+        if (!field.setVector4(value))
+            this._shaderData.setVector(Sprite3D.WORLDINVERTFRONT, value);
     }
 
     public set additionShaderData(value: Map<string, WebGPUShaderData>) {
@@ -81,23 +100,17 @@ export class WebGPUBaseRenderNode extends WebBaseRenderNode {
             }
         })
         this._commonUniformMap.length = 0;
-        this.spriteUBOs.length = 0;
         value.forEach(element => {
             this._commonUniformMap.push(element);
             if (this.shaderData) {
                 let unifomrMap = <WebGPUCommandUniformMap>LayaGL.renderDeviceFactory.createGlobalUniformMap(element);
-                let uniformBuffer = this.shaderData.createSubUniformBuffer(element, element, unifomrMap._idata);
-                uniformBuffer && this.spriteUBOs.push(uniformBuffer);
+                //仅建/缓存块(登记 propertyMap + bindgroup link);数据经 setXxx 写穿透标脏,渲染前统一上传
+                this.shaderData.createSubUniformBuffer(element, element, unifomrMap._idata);
                 this._shaderData.addBindGroupChangeLink(element, unifomrMap._idata);
                 this._shaderData.addBindGroupChangeFlag(element, this.bindGroupChangeFlag, this.bindGroupLayoutChangeFlag);
                 this._shaderData._defineDatas.addChangeFlagInfo(this.defineDataChangeFlag);
             }
         });
-        if (this.spriteUBOs.length == 1) {
-            this.spriteUBO0 = this.spriteUBOs[0];
-        } else {
-            this.spriteUBO0 = null;
-        }
     }
 
 }

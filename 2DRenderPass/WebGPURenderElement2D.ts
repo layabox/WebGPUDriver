@@ -1,11 +1,12 @@
 import { LayaGL } from "../../../layagl/LayaGL";
 import { Vector2 } from "../../../maths/Vector2";
 import { CullMode, FrontFace } from "../../../RenderEngine/RenderEnum/CullMode";
+import { RenderTargetFormat } from "../../../RenderEngine/RenderEnum/RenderTargetFormat";
 import { Shader3D } from "../../../RenderEngine/RenderShader/Shader3D";
 import { ShaderPass } from "../../../RenderEngine/RenderShader/ShaderPass";
 import { SubShader } from "../../../RenderEngine/RenderShader/SubShader";
 import { Stat } from "../../../utils/Stat";
-import { IRenderElement2D } from "../../DriverDesign/2DRenderPass/IRenderElement2D";
+import { IRenderElement2D, WebGL2DStencilState } from "../../DriverDesign/2DRenderPass/IRenderElement2D";
 import { ShaderData } from "../../DriverDesign/RenderDevice/ShaderData";
 import { IRenderStruct2D } from "../../RenderModuleData/Design/2D/IRenderStruct2D";
 import { RenderState } from "../../RenderModuleData/Design/RenderState";
@@ -21,7 +22,6 @@ import { WebGPURenderGeometry } from "../RenderDevice/WebGPURenderGeometry";
 import { DepthStencilParam, getDepthStencilParamFromMaterial, getDepthStencilParamFromShader, IRenderPipelineInfo, WebGPUBlendState, WebGPUBlendStateCache, WebGPUDepthStencilState, WebGPUDepthStencilStateCache } from "../RenderDevice/WebGPURenderPipelineHelper";
 import { WebGPUShaderData } from "../RenderDevice/WebGPUShaderData";
 import { WebGPUShaderInstance } from "../RenderDevice/WebGPUShaderInstance";
-import { WebGPUUniformBufferBase } from "../RenderDevice/WebGPUUniform/WebGPUUniformBufferBase";
 import { WebGPURenderContext2D } from "./WebGPURenderContext2D";
 
 const zeroFlag = new Vector2(0, 0);
@@ -66,13 +66,11 @@ export class WebGPURenderElement2D implements IRenderElement2D, IRenderPipelineI
     protected _matDefChangeFlag: Vector2;
     protected _matBindGroupChangeFlag: Vector2;
     protected _matBindGroupLayoutFlag: Vector2;
-    protected _materialUBO: WebGPUUniformBufferBase;
 
     //记录Value2D自身的资源改动
     protected _value2DDefChangeFlag: Vector2 = new Vector2();
     protected _value2DBindGroupChangeFlag: Vector2 = new Vector2();
     protected _value2DBindGroupLayoutFlag: Vector2 = new Vector2();
-    protected _value2DUBOs: WebGPUUniformBufferBase[] = [];
 
 
 
@@ -80,6 +78,8 @@ export class WebGPURenderElement2D implements IRenderElement2D, IRenderPipelineI
     protected _cacheMatBlendStateID: number;
     protected _cacheMatDepthStencilID: string;
     protected _cacheMatCullMode: CullMode;
+
+    protected _cacheStencilClipStateKey: string = null;
 
     protected _additionShaderData: Map<string, WebGPUShaderData> = new Map();;
     protected _additinalArray: Set<string> = new Set();
@@ -95,6 +95,8 @@ export class WebGPURenderElement2D implements IRenderElement2D, IRenderPipelineI
     owner: IRenderStruct2D;
 
     renderStateIsBySprite: boolean = true;
+
+    stencilClipState: WebGL2DStencilState = null;
 
     geometry: WebGPURenderGeometry;
 
@@ -160,8 +162,7 @@ export class WebGPURenderElement2D implements IRenderElement2D, IRenderPipelineI
             this._nodeCommonMap.push(element);
             if (this._value2DShaderData) {
                 let unifomrMap = <WebGPUCommandUniformMap>LayaGL.renderDeviceFactory.createGlobalUniformMap(element);
-                let uniformBuffer = this._value2DShaderData.createSubUniformBuffer(element, element, unifomrMap._idata);
-                uniformBuffer && this._value2DUBOs.push(uniformBuffer);
+                this._value2DShaderData.createSubUniformBuffer(element, element, unifomrMap._idata);
                 this._value2DShaderData.addBindGroupChangeLink(element, unifomrMap._idata);
                 this._value2DShaderData.addBindGroupChangeFlag(element, this._value2DBindGroupChangeFlag, this._value2DBindGroupLayoutFlag);
                 this._value2DShaderData._defineDatas.addChangeFlagInfo(this._value2DDefChangeFlag);
@@ -170,7 +171,6 @@ export class WebGPURenderElement2D implements IRenderElement2D, IRenderPipelineI
     }
 
     private _globalShaderData: WebGPUShaderData;
-    private _globalUboBuffer: WebGPUUniformBufferBase;
     public get globalShaderData(): WebGPUShaderData {
         return this._globalShaderData;
     }
@@ -185,13 +185,12 @@ export class WebGPURenderElement2D implements IRenderElement2D, IRenderPipelineI
             oldData.removeBindGroupChangeFlag(key, this._value2DBindGroupChangeFlag, this._value2DBindGroupLayoutFlag);
             oldData._defineDatas.removeChangeFlagInfo(this._value2DDefChangeFlag);
             this._additionShaderData.delete(key);
-            this._globalUboBuffer = null;
             this._additinalArray.delete(key);
         }
         if (value) {
             this._additionShaderData.set(key, value);
             let unifomrMap = <WebGPUCommandUniformMap>LayaGL.renderDeviceFactory.createGlobalUniformMap(key);
-            this._globalUboBuffer = value.createSubUniformBuffer(key, key, unifomrMap._idata);
+            value.createSubUniformBuffer(key, key, unifomrMap._idata);
             value.addBindGroupChangeLink(key, unifomrMap._idata);
             value.addBindGroupChangeFlag(key, this._value2DBindGroupChangeFlag, this._value2DBindGroupLayoutFlag);
             value._defineDatas.addChangeFlagInfo(this._value2DDefChangeFlag);
@@ -407,7 +406,36 @@ export class WebGPURenderElement2D implements IRenderElement2D, IRenderPipelineI
                     this.depthStencilState = this._getRenderStateDepthByShader(this._materialShaderData, shaderInstance, dest);
                 else this.depthStencilState = this._getRenderStateDepthByMaterial(this._materialShaderData, dest);
             }
+            if (this.stencilClipState) {
+                this._applyStencilClipState(dest);
+                this.depthStencilState = WebGPUDepthStencilState.getDepthStencilState(dest.depthStencilFormat, this.depthStencilParam);
+            }
         } else this.depthStencilState = null;
+    }
+
+    private _applyStencilClipState(dest: WebGPUInternalRT): void {
+        const state = this.stencilClipState;
+        const format = dest.depthStencilFormat;
+        const formatHasStencil = format === RenderTargetFormat.STENCIL_8
+            || format === RenderTargetFormat.DEPTHSTENCIL_24_8
+            || format === RenderTargetFormat.DEPTHSTENCIL_24_Plus;
+        const stencilParam = this.depthStencilParam;
+        stencilParam.stencilEnable = state.enabled && state.test !== RenderState.STENCILTEST_OFF && formatHasStencil;
+        stencilParam.stencilTest = state.test;
+        stencilParam.stencilWrite = state.write;
+        stencilParam.stencilRef = state.ref;
+        stencilParam.stencilReadMask = state.readMask;
+        stencilParam.stencilWriteMask = state.write ? state.writeMask : 0x00;
+        stencilParam.stencilOp.x = state.opFail;
+        stencilParam.stencilOp.y = state.opZFail;
+        stencilParam.stencilOp.z = state.opZPass;
+    }
+
+    private _getStencilClipStateKey(): string {
+        const state = this.stencilClipState;
+        if (!state)
+            return "";
+        return `${state.enabled ? 1 : 0}_${state.test}_${state.write ? 1 : 0}_${state.ref}_${state.readMask}_${state.writeMask}_${state.opFail}_${state.opZFail}_${state.opZPass}`;
     }
 
     private _getRenderStateDepthByShader(shaderData: WebGPUShaderData, shaderInstance: WebGPUShaderInstance, dest: WebGPUInternalRT) {
@@ -557,29 +585,17 @@ export class WebGPURenderElement2D implements IRenderElement2D, IRenderPipelineI
             this._matBindGroupLayoutFlag = flagArray[1];
             this._matDefChangeFlag = flagArray[2];
             let subShader = this._subShader;
-            this._materialUBO = this._materialShaderData.createSubUniformBuffer("Material", subShader._owner.name, subShader._uniformMap);
+            this._materialShaderData.createSubUniformBuffer("Material", subShader._owner.name, subShader._uniformMap);
         } else {
             this._matBindGroupChangeFlag = zeroFlag;
             this._matBindGroupLayoutFlag = zeroFlag;
             this._matDefChangeFlag = zeroFlag;
-            this._materialUBO = null;
         }
     }
 
-    protected _updateNodeUBO() {
-        if (this._value2DUBOs.length == 1) {
-            this._value2DUBOs[0].upload();
-        } else {
-            this._value2DUBOs.forEach(ubo => {
-                ubo.upload();
-            });
-        }
-        if (this._globalUboBuffer)
-            this._globalUboBuffer.upload();
-    }
     /**
      * 准备渲染
-     * @param context 
+     * @param context
      */
     _prepare(context: WebGPURenderContext2D) {
         if (!this._passRenderInfo.has(context._curRenderGlobalKey)) {
@@ -628,22 +644,18 @@ export class WebGPURenderElement2D implements IRenderElement2D, IRenderPipelineI
         cullmode = cullmode ? cullmode : RenderState.CULL_NONE;
         let depthStencilID = cehckShaderData.depthStencilStateKey;
         let blendid = cehckShaderData.blendStateCache ? cehckShaderData.blendStateCache.id : -1;
+        const stencilClipStateKey = this._getStencilClipStateKey();
         if (this._cacheMatCullMode != cullmode ||
             this._cacheMatDepthStencilID != depthStencilID ||
-            this._cacheMatBlendStateID != blendid) {
+            this._cacheMatBlendStateID != blendid ||
+            this._cacheStencilClipStateKey != stencilClipStateKey) {
             this._cacheMatBlendStateID = blendid;
             this._cacheMatDepthStencilID = depthStencilID;
             this._cacheMatCullMode = cullmode;
+            this._cacheStencilClipStateKey = stencilClipStateKey;
             this._needUpdatePipeline();
         }
 
-        //value2D ubo
-        this._updateNodeUBO();
-
-        // material ubo
-        this._materialUBO && this._materialUBO.upload();
-
-        //global ubo TODO
 
     }
 
@@ -688,6 +700,8 @@ export class WebGPURenderElement2D implements IRenderElement2D, IRenderPipelineI
 
         }
         command.setPipeline(drawInfo.pipeline);
+        if (!command.isBundle && this.depthStencilParam.stencilEnable)
+            (command as WebGPURenderCommandEncoder).setStencilReference(this.depthStencilParam.stencilRef);
         //this._uploadGeometry(command); //上传几何数据 draw
         this.geometry.applyToEncoder(command);
     }

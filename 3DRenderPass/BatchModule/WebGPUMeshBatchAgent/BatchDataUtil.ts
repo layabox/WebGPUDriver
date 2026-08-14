@@ -1092,8 +1092,14 @@ export class MergeMeshUtil {
  */
 export class BatchAgentSortUtil {
     /**
-     * @zh 原地快速排序 - 更节省内存，时间复杂度 O(n log n)。
-     * @en In-place quicksort - more memory efficient, O(n log n) complexity.
+     * @zh 分区元素数量小于该阈值时改用插入排序。
+     * @en Ranges smaller than this threshold are sorted with insertion sort.
+     */
+    private static readonly _INSERTION_THRESHOLD: number = 16;
+
+    /**
+     * @zh 按 `materialRenderQueue` 原地排序 - 更节省内存，时间复杂度 O(n log n)。
+     * @en Sorts in place by `materialRenderQueue` - memory efficient, O(n log n) complexity.
      * @param arr 要排序的元素数组。
      * @param low 排序起始索引。
      * @param high 排序结束索引。
@@ -1102,62 +1108,21 @@ export class BatchAgentSortUtil {
      * @param high Ending index for sort.
      */
     static quickSortInPlace(arr: WebGPURenderElement3D[], low: number = 0, high: number = arr.length - 1): void {
-        if (low < high) {
-            const pivotIndex = this.partition(arr, low, high);
-            this.quickSortInPlace(arr, low, pivotIndex - 1);
-            this.quickSortInPlace(arr, pivotIndex + 1, high);
-        }
+        BatchAgentSortUtil._sort(arr, low, high, BatchAgentSortUtil.getPivot1);
     }
-
-    private static partition(arr: WebGPURenderElement3D[], low: number, high: number): number {
-        const pivot = arr[high].materialRenderQueue;
-        let i = low - 1;
-
-        for (let j = low; j < high; j++) {
-            if (arr[j].materialRenderQueue <= pivot) {
-                i++;
-                [arr[i], arr[j]] = [arr[j], arr[i]]; // 交换元素
-            }
-        }
-
-        [arr[i + 1], arr[high]] = [arr[high], arr[i + 1]];
-        return i + 1;
-    }
-
 
     /**
-     * @zh 另一个原地快速排序实现，使用与 `partition2` 配套的 pivot 计算方式。- 更节省内存，时间复杂度O(n log n)
-     * @en Another in-place quicksort implementation using a different pivot calculation (see `partition2`).
+     * @zh 按 `getPivot2` 原地排序，在渲染队列之外进一步按几何与材质分组 - 时间复杂度 O(n log n)。
+     * @en Sorts in place by `getPivot2`, grouping by geometry and material beyond the render queue - O(n log n) complexity.
+     * @param arr 要排序的元素数组。
+     * @param low 排序起始索引。
+     * @param high 排序结束索引。
+     * @param arr Array of elements to sort.
+     * @param low Starting index for sort.
+     * @param high Ending index for sort.
      */
     static quickSortInPlace2(arr: WebGPURenderElement3D[], low: number = 0, high: number = arr.length - 1): void {
-        if (low < high) {
-            const pivotIndex = this.partition(arr, low, high);
-            this.quickSortInPlace(arr, low, pivotIndex - 1);
-            this.quickSortInPlace(arr, pivotIndex + 1, high);
-        }
-    }
-
-    /**
-     * @zh 快速排序 partition 操作（使用自定义 pivot）。
-     * @en Partition operation for quicksort (using custom pivot).
-     * @param arr 待排序数组。
-     * @param low 分区起始索引。
-     * @param high 分区结束索引。
-     */
-    private static partition2(arr: WebGPURenderElement3D[], low: number, high: number): number {
-
-        const pivot = BatchAgentSortUtil.getPivot2(arr[high]);
-        let i = low - 1;
-
-        for (let j = low; j < high; j++) {
-            if (BatchAgentSortUtil.getPivot2(arr[j]) <= pivot) {
-                i++;
-                [arr[i], arr[j]] = [arr[j], arr[i]]; // 交换元素
-            }
-        }
-
-        [arr[i + 1], arr[high]] = [arr[high], arr[i + 1]];
-        return i + 1;
+        BatchAgentSortUtil._sort(arr, low, high, BatchAgentSortUtil.getPivot2);
     }
 
     /**
@@ -1165,7 +1130,104 @@ export class BatchAgentSortUtil {
      * @en Compute the pivot value for sorting.
      * @param arr 用于计算 pivot 的渲染元素。
      */
-    private static getPivot2(arr: WebGPURenderElement3D) {
+    private static getPivot1(arr: WebGPURenderElement3D): number {
+        return arr.materialRenderQueue;
+    }
+
+    /**
+     * @zh 计算排序 pivot 值。
+     * @en Compute the pivot value for sorting.
+     * @param arr 用于计算 pivot 的渲染元素。
+     */
+    private static getPivot2(arr: WebGPURenderElement3D): number {
         return arr.materialRenderQueue + arr.geometry._bufferState.stateCacheID + arr.materialId;
+    }
+
+    /**
+     * @zh 三路划分快速排序。等值元素一趟归入中段，因此渲染队列大量重复时退化为 O(n)；
+     * 每轮只递归较小的一侧，较大的一侧就地迭代，递归深度不超过 O(log n)。
+     * @en Three-way partition quicksort. Equal keys collapse into the middle segment in a single pass,
+     * so heavily duplicated render queues degrade to O(n); only the smaller side recurses while the
+     * larger side iterates in place, bounding recursion depth to O(log n).
+     * @param arr 待排序数组。
+     * @param low 排序起始索引。
+     * @param high 排序结束索引。
+     * @param keyOf 排序键的计算方式。
+     */
+    private static _sort(arr: WebGPURenderElement3D[], low: number, high: number, keyOf: (element: WebGPURenderElement3D) => number): void {
+        while (low < high) {
+            if (high - low < BatchAgentSortUtil._INSERTION_THRESHOLD) {
+                BatchAgentSortUtil._insertionSort(arr, low, high, keyOf);
+                return;
+            }
+
+            const pivot = keyOf(arr[BatchAgentSortUtil._medianOfThree(arr, low, high, keyOf)]);
+
+            // 划分为 [low, lt) < pivot、[lt, gt] == pivot、(gt, high] > pivot
+            let lt = low, i = low, gt = high;
+            while (i <= gt) {
+                const key = keyOf(arr[i]);
+                if (key < pivot) {
+                    const temp = arr[i];
+                    arr[i] = arr[lt];
+                    arr[lt] = temp;
+                    lt++;
+                    i++;
+                } else if (key > pivot) {
+                    const temp = arr[i];
+                    arr[i] = arr[gt];
+                    arr[gt] = temp;
+                    gt--;
+                } else i++;
+            }
+
+            if (lt - low < high - gt) {
+                BatchAgentSortUtil._sort(arr, low, lt - 1, keyOf);
+                low = gt + 1;
+            } else {
+                BatchAgentSortUtil._sort(arr, gt + 1, high, keyOf);
+                high = lt - 1;
+            }
+        }
+    }
+
+    /**
+     * @zh 取首、中、尾三个元素排序键的中位数索引，避免已排序输入退化。
+     * @en Returns the index of the median key among the first, middle and last elements, avoiding degradation on sorted input.
+     * @param arr 待排序数组。
+     * @param low 分区起始索引。
+     * @param high 分区结束索引。
+     * @param keyOf 排序键的计算方式。
+     */
+    private static _medianOfThree(arr: WebGPURenderElement3D[], low: number, high: number, keyOf: (element: WebGPURenderElement3D) => number): number {
+        const mid = low + ((high - low) >> 1);
+        const a = keyOf(arr[low]), b = keyOf(arr[mid]), c = keyOf(arr[high]);
+        if (a < b) {
+            if (b < c) return mid;
+            return a < c ? high : low;
+        }
+        if (a < c) return low;
+        return b < c ? high : mid;
+    }
+
+    /**
+     * @zh 对小分区做插入排序。
+     * @en Insertion sort for small ranges.
+     * @param arr 待排序数组。
+     * @param low 分区起始索引。
+     * @param high 分区结束索引。
+     * @param keyOf 排序键的计算方式。
+     */
+    private static _insertionSort(arr: WebGPURenderElement3D[], low: number, high: number, keyOf: (element: WebGPURenderElement3D) => number): void {
+        for (let i = low + 1; i <= high; i++) {
+            const current = arr[i];
+            const key = keyOf(current);
+            let j = i - 1;
+            while (j >= low && keyOf(arr[j]) > key) {
+                arr[j + 1] = arr[j];
+                j--;
+            }
+            arr[j + 1] = current;
+        }
     }
 }
