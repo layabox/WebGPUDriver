@@ -17,6 +17,7 @@ import { WebGPUBlit2DQuadCMD, WebGPUDraw2DElementCMD, WebGPUSetRendertarget2DCMD
 import { WebGPUPrimitiveRenderElement2D } from "./WebGPUPrimitiveRenderElement2D";
 import { WebGPURenderContext2D } from "./WebGPURenderContext2D";
 import { WebGPURenderElement2D } from "./WebGPURenderElement2D";
+import { WebGPUStencilMaskElement2D } from "./WebGPUStencilMaskElement2D";
 import { ITransform2DMemoryFactory } from "../../../display/transform2d/ITransform2DMemory";
 import { WebTransform2DMemoryFactory } from "../../RenderModuleData/WebModuleData/2D/WebTransform2DMemoryFactory";
 import { WebGraphicsOp2DFactory } from "../../RenderModuleData/WebModuleData/2D/WebGraphicsOp2DFactory";
@@ -25,8 +26,8 @@ export class WebGPURender2DProcess implements I2DRenderPassFactory {
     createGraphicsOp2DFactory(): IGraphicsOp2DFactory {
         return new WebGraphicsOp2DFactory();
     }
-    createStencilMaskElement2D?(): IRenderElement2D {
-        throw new Error("Method not implemented.");
+    createStencilMaskElement2D(): IRenderElement2D {
+        return WebGPUStencilMaskElement2D.create();
     }
     createTransform2DMemoryFactory(): ITransform2DMemoryFactory {
         return new WebTransform2DMemoryFactory();

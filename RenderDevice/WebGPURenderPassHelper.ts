@@ -17,6 +17,7 @@ export class WebGPURenderPassHelper {
 
         let isClearColor = clearflag & RenderClearFlag.Color;
         let isClearDepth = clearflag & RenderClearFlag.Depth;
+        let isClearStencil = clearflag & RenderClearFlag.Stencil;
 
         if (rt.colorFormat == RenderTargetFormat.DEPTH_16 || rt.colorFormat == RenderTargetFormat.DEPTH_32 || rt.colorFormat == RenderTargetFormat.DEPTHSTENCIL_24_8 || rt.colorFormat == RenderTargetFormat.DEPTHSTENCIL_24_Plus || rt.colorFormat == RenderTargetFormat.STENCIL_8) {
 
@@ -33,8 +34,8 @@ export class WebGPURenderPassHelper {
             };
 
             if (rt.colorFormat == RenderTargetFormat.DEPTHSTENCIL_24_8 || rt.colorFormat == RenderTargetFormat.DEPTHSTENCIL_24_Plus || rt.colorFormat == RenderTargetFormat.STENCIL_8) {
-                desc.depthStencilAttachment.stencilClearValue = isClearDepth ? clearStencilValue : 0;
-                desc.depthStencilAttachment.stencilLoadOp = isClearDepth ? 'clear' : 'load';
+                desc.depthStencilAttachment.stencilClearValue = isClearStencil ? clearStencilValue : 0;
+                desc.depthStencilAttachment.stencilLoadOp = isClearStencil ? 'clear' : 'load';
                 desc.depthStencilAttachment.stencilStoreOp = 'store';
             }
         }
@@ -75,8 +76,8 @@ export class WebGPURenderPassHelper {
                 };
 
                 if (rt.depthStencilFormat == RenderTargetFormat.DEPTHSTENCIL_24_8 || rt.depthStencilFormat == RenderTargetFormat.DEPTHSTENCIL_24_Plus || rt.depthStencilFormat == RenderTargetFormat.STENCIL_8) {
-                    desc.depthStencilAttachment.stencilClearValue = isClearDepth ? clearStencilValue : 0;
-                    desc.depthStencilAttachment.stencilLoadOp = isClearDepth ? 'clear' : 'load';
+                    desc.depthStencilAttachment.stencilClearValue = isClearStencil ? clearStencilValue : 0;
+                    desc.depthStencilAttachment.stencilLoadOp = isClearStencil ? 'clear' : 'load';
                     desc.depthStencilAttachment.stencilStoreOp = 'store';
                 }
             }
