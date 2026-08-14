@@ -59,7 +59,7 @@ export class WebGPUUniformBuffer extends UniformBufferWriter implements IWebGPUU
 
     upload(): void {
         if (this.needUpload) {
-            WebGPURenderEngine._instance.getDevice().queue.writeBuffer(this._gpuBuffer, 0, this._data, 0, this._data.length);
+            WebGPURenderEngine._instance.getDevice().queue.writeBuffer(this._gpuBuffer, 0, this._data);
             this.needUpload = false;
             LayaGL.statAgent.recordCTData(StatElement.CT_UBOBufferUploadCount, 1);
             LayaGL.statAgent.recordCTData(StatElement.CT_UBOBufferUploadMemory, this._data.byteLength / 1048576);
@@ -69,6 +69,16 @@ export class WebGPUUniformBuffer extends UniformBufferWriter implements IWebGPUU
     }
 
     destroy(): void {
+        this.needUpload = false;
+        this._GPUBindGroupEntry = null;
+        if (this._gpuBuffer) {
+            this._gpuBuffer.destroy();
+            this._gpuBuffer = null;
+        }
+        if (this.descriptor) {
+            (this.descriptor as WebGPUUniformBufferDescriptor).destroy();
+            this.descriptor = null;
+        }
         this._data = null;
     }
 

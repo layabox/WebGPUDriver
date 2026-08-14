@@ -86,6 +86,14 @@ export class WebGPUBuffer {
     }
 
     private _getByteView(srcData: ArrayBuffer | ArrayBufferView, srcOffset: number, byteLength: number): Uint8Array {
+        const sourceSize = srcData.byteLength;
+        if (srcOffset < 0 ||
+            byteLength < 0 ||
+            srcOffset > sourceSize ||
+            byteLength > sourceSize - srcOffset) {
+            throw new Error("WebGPUBuffer: source range exceeds the data length.");
+        }
+
         if (ArrayBuffer.isView(srcData)) {
             return new Uint8Array(srcData.buffer, srcData.byteOffset + srcOffset, byteLength);
         }
@@ -93,30 +101,23 @@ export class WebGPUBuffer {
     }
 
     private _writeData(srcData: ArrayBuffer | ArrayBufferView, srcOffset: number, byteLength: number, dstOffset: number): number {
-        let writeBytes = this._getByteView(srcData, srcOffset, byteLength);
+        const writeBytes = this._getByteView(srcData, srcOffset, byteLength);
 
-        if (dstOffset < 0 || dstOffset + byteLength > this._byteLength) {
+        if (dstOffset < 0 ||
+            dstOffset > this._byteLength ||
+            byteLength > this._byteLength - dstOffset) {
             throw new Error("WebGPUBuffer: destination range exceeds the buffer length.");
         }
-        if ((dstOffset & 3) !== 0) {
+        if (dstOffset % 4 !== 0) {
             throw new Error("WebGPUBuffer: destination offset must be a multiple of 4 bytes.");
         }
 
-        let writeSize = byteLength;
-
-        if ((writeSize & 3) !== 0) {
-            const isLogicalTail = dstOffset + byteLength === this._byteLength;
-            if (!isLogicalTail) {
-                throw new Error("WebGPUBuffer: write size must be a multiple of 4 bytes except at the buffer end.");
-            }
-
-            writeSize = roundUp(writeSize, 4);
-            const staging = new Uint8Array(writeSize);
-            staging.set(writeBytes);
-            writeBytes = staging;
+        if (byteLength === 0) {
+            return 0;
         }
 
-        if (writeSize > 0) {
+        const remainder = byteLength % 4;
+        if (remainder === 0) {
             if (this._mappedAtCreation) {
                 // getMappedRange offsets must be 8-byte aligned. Use the full mapping and
                 // apply the byte offset to the view instead.
@@ -125,9 +126,34 @@ export class WebGPUBuffer {
                 this._source.unmap();
             } else {
                 // Uint8Array makes dataOffset and size unambiguously byte-based.
-                WebGPURenderEngine._instance.getDevice().queue.writeBuffer(this._source, dstOffset, writeBytes, 0, writeSize);
+                WebGPURenderEngine._instance.getDevice().queue.writeBuffer(this._source, dstOffset, writeBytes, 0, byteLength);
             }
+            return byteLength;
         }
+
+        if (dstOffset + byteLength !== this._byteLength) {
+            throw new Error("WebGPUBuffer: write size must be a multiple of 4 bytes except at the buffer end.");
+        }
+
+        const writeSize = byteLength + 4 - remainder;
+        if (this._mappedAtCreation) {
+            const mappedBytes = new Uint8Array(this._source.getMappedRange());
+            mappedBytes.set(writeBytes, dstOffset);
+            mappedBytes.fill(0, dstOffset + byteLength, dstOffset + writeSize);
+            this._mappedAtCreation = false;
+            this._source.unmap();
+            return writeSize;
+        }
+
+        const queue = WebGPURenderEngine._instance.getDevice().queue;
+        const alignedPrefixLength = byteLength - remainder;
+        if (alignedPrefixLength > 0) {
+            queue.writeBuffer(this._source, dstOffset, writeBytes, 0, alignedPrefixLength);
+        }
+
+        const tail = new Uint8Array(4);
+        tail.set(writeBytes.subarray(alignedPrefixLength));
+        queue.writeBuffer(this._source, dstOffset + alignedPrefixLength, tail, 0, tail.byteLength);
 
         return writeSize;
     }
