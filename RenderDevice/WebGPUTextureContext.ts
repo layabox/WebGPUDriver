@@ -1468,20 +1468,34 @@ export class WebGPUTextureContext implements ITextureContext {
         internalRT._textures[0]._webGPUFormat = gpuColorFormat;
         internalRT._textures[0].statisAsRenderTexture();
         internalRT._textures[0].gpuMemory = this._getGPURenderTextureMemorySize(width, height, gpuColorFormat, false, pixelByteSize);
+        this.ensureScreenDepthStencil(internalRT, width, height);
+        return internalRT;
+    }
 
+    ensureScreenDepthStencil(internalRT: WebGPUInternalRT, width: number, height: number): void {
+        const oldDepthTexture = internalRT._depthTexture;
+        if (oldDepthTexture && oldDepthTexture.width === width && oldDepthTexture.height === height) {
+            return;
+        }
+        oldDepthTexture?.dispose();
+
+        const depthStencilFormat = RenderTargetFormat.DEPTHSTENCIL_24_8;
         const depthPixelByteSize = this._getGPURenderTexturePixelByteSize(depthStencilFormat);
         const gpuDepthFormat = this._getGPURenderTargetFormat(depthStencilFormat, false, false);
         const gpuDepthDescriptor = this._getGPUTextureDescriptor(TextureDimension.Tex2D, width, height, gpuDepthFormat, 1, false, 1, false);
         gpuDepthDescriptor.usage = GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT;
         gpuDepthDescriptor.label = "screen depth stencil";
-        internalRT._depthTexture = new WebGPUInternalTex(width, height, 1, TextureDimension.Tex2D, false, 1, false, 1);
-        internalRT._depthTexture.format = depthStencilFormat;
-        internalRT._depthTexture.resource = this._engine.getDevice().createTexture(gpuDepthDescriptor);
-        internalRT._depthTexture._webGPUFormat = gpuDepthFormat;
-        internalRT._depthTexture.statisAsRenderTexture();
-        internalRT._depthTexture.gpuMemory = this._getGPURenderTextureMemorySize(width, height, gpuDepthFormat, false, depthPixelByteSize);
+
+        const depthTexture = new WebGPUInternalTex(width, height, 1, TextureDimension.Tex2D, false, 1, false, 1);
+        depthTexture.format = depthStencilFormat;
+        depthTexture.resource = this._engine.getDevice().createTexture(gpuDepthDescriptor);
+        depthTexture._webGPUFormat = gpuDepthFormat;
+        depthTexture.statisAsRenderTexture();
+        depthTexture.gpuMemory = this._getGPURenderTextureMemorySize(width, height, gpuDepthFormat, false, depthPixelByteSize);
+
+        internalRT._depthTexture = depthTexture;
+        internalRT.depthStencilFormat = depthStencilFormat;
         internalRT._getCacheInfo();
-        return internalRT;
     }
 
     /**

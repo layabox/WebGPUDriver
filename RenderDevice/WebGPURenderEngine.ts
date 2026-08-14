@@ -421,9 +421,16 @@ export class WebGPURenderEngine extends EventDispatcher implements IRenderEngine
      */
     startFrame() {
         this.hasScreenCleared = false;
-        let rt = this._screenRT;
-        rt._textures[0].resource = this._context.getCurrentTexture();
-        rt._textures[0].multiSamplers = 1;
+        const currentTexture = this._context.getCurrentTexture();
+        const width = currentTexture.width;
+        const height = currentTexture.height;
+        const rt = this._screenRT;
+        const colorTexture = rt._textures[0];
+        colorTexture.width = width;
+        colorTexture.height = height;
+        this._textureContext.ensureScreenDepthStencil(rt, width, height);
+        colorTexture.resource = currentTexture;
+        colorTexture.multiSamplers = 1;
         this.event('startFrame');
     }
 
