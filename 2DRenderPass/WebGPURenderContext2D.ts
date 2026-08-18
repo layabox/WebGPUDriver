@@ -270,6 +270,14 @@ export class WebGPURenderContext2D implements IRenderContext2D {
 
     setRenderTarget(value: WebGPUInternalRT, clear: boolean, clearColor: Color): void {
         const engine = WebGPURenderEngine._instance;
+        const currentIsScreen = !this._destRT || this._destRT === engine._screenRT;
+        const nextIsScreen = !value || value === engine._screenRT;
+
+        // Consume a pending screen clear that 3D has already satisfied before
+        // applying the clear request for the next render target.
+        if (currentIsScreen && engine.hasScreenCleared) {
+            this._needClearColor = false;
+        }
 
         if (!this._needClearColor) {
             this._needClearColor = clear;
@@ -278,7 +286,8 @@ export class WebGPURenderContext2D implements IRenderContext2D {
             clearColor && clearColor.cloneTo(this._clearColor);
         }
 
-        if (engine.hasScreenCleared) {
+        // A screen clear must never cancel an offscreen RT clear.
+        if (nextIsScreen && engine.hasScreenCleared) {
             this._needClearColor = false;
         }
 
