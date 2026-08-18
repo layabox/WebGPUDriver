@@ -934,6 +934,32 @@ export class WebGPUTextureContext implements ITextureContext {
         }
     }
 
+    private _getKTXUploadData(format: TextureFormat, source: ArrayBuffer, dataOffset: number, imageSize: number, width: number, height: number): ArrayBufferView {
+        const formatParams = this._getFormatPixelsParams(format);
+        const rowByteLength = width * formatParams.bytesPerPixel;
+        const alignedRowByteLength = Math.ceil(rowByteLength / 4) * 4;
+        const alignedImageSize = alignedRowByteLength * height;
+        if (imageSize < alignedImageSize) {
+            throw new Error(`WebGPUTextureContext: invalid KTX image size ${imageSize}, expected at least ${alignedImageSize}.`);
+        }
+
+        const tightImageSize = rowByteLength * height;
+        let sourceData: ArrayBufferView;
+        if (rowByteLength === alignedRowByteLength) {
+            sourceData = new formatParams.dataTypedCons(source, dataOffset, tightImageSize / formatParams.typedSize);
+        } else {
+            const paddedData = new Uint8Array(source, dataOffset, imageSize);
+            const tightData = new Uint8Array(tightImageSize);
+            for (let row = 0; row < height; row++) {
+                const sourceRowOffset = row * alignedRowByteLength;
+                tightData.set(paddedData.subarray(sourceRowOffset, sourceRowOffset + rowByteLength), row * rowByteLength);
+            }
+            sourceData = new formatParams.dataTypedCons(tightData.buffer, 0, tightImageSize / formatParams.typedSize);
+        }
+
+        return this._convertToWebGPUUploadData(format, sourceData, width * height);
+    }
+
     private _validateTextureCopyOrigin(block: { width: number, height: number }, xOffset: number, yOffset: number): void {
         if ((xOffset % block.width) !== 0 || (yOffset % block.height) !== 0) {
             throw new Error(`WebGPUTextureContext: compressed texture origin must be aligned to ${block.width}x${block.height} texel blocks.`);
@@ -1051,8 +1077,7 @@ export class WebGPUTextureContext implements ITextureContext {
     setTextureKTXData(texture: WebGPUInternalTex, ktxInfo: KTXTextureInfo): void {
         const device = WebGPURenderEngine._instance.getDevice();
 
-        let premultipliedAlpha = false;
-        let invertY = false;
+        const premultipliedAlpha = false;
 
         let width = texture.width;
         let height = texture.height;
@@ -1067,32 +1092,27 @@ export class WebGPUTextureContext implements ITextureContext {
         let mipmapHeight = height;
         let dataOffset = ktxInfo.headerOffset + ktxInfo.bytesOfKeyValueData;
 
-        const imageSize = new Int32Array(source, dataOffset, 1)[0];
-        dataOffset += 4;
+        for (let index = 0; index < mipmapCount; index++) {
+            const imageSize = new Uint32Array(source, dataOffset, 1)[0];
+            dataOffset += 4;
 
-        const { dataLayout, size } = this._getTextureUploadParams(texture._webGPUFormat, mipmapWidth, mipmapHeight, texture.depth);
+            const { dataLayout, size } = this._getTextureUploadParams(texture._webGPUFormat, mipmapWidth, mipmapHeight, texture.depth);
+            const imageCopy: GPUImageCopyTextureTagged = {
+                texture: texture.resource,
+                mipLevel: index,
+                premultipliedAlpha: premultipliedAlpha
+            };
+            const uploadSource = compressed
+                ? new Uint8Array(source, dataOffset, imageSize)
+                : this._getKTXUploadData(texture.format, source, dataOffset, imageSize, mipmapWidth, mipmapHeight);
+            device.queue.writeTexture(imageCopy, uploadSource, dataLayout, size);
 
-        const imageCopy: GPUImageCopyTextureTagged = {
-            texture: texture.resource,
-            mipLevel: 0,
-            premultipliedAlpha: premultipliedAlpha
+            dataOffset += imageSize;
+            dataOffset += 3 - ((imageSize + 3) % 4);
+            mipmapWidth = Math.max(1, Math.floor(mipmapWidth * 0.5));
+            mipmapHeight = Math.max(1, Math.floor(mipmapHeight * 0.5));
         }
-
-        let sourceData = new Uint8Array(source, dataOffset, imageSize);
-
-        const uploadSource = compressed
-            ? sourceData
-            : this._convertToWebGPUUploadData(texture.format, sourceData, mipmapWidth * mipmapHeight);
-        device.queue.writeTexture(imageCopy, uploadSource, dataLayout, size);
-
-        dataOffset += imageSize;
-        dataOffset += 3 - ((imageSize + 3) % 4);
-
-        mipmapWidth = Math.max(1, mipmapWidth * 0.5);
-        mipmapHeight = Math.max(1, mipmapHeight * 0.5);
-
-        if (this._isTextureNeedGenMipmap(texture))
-            genMipmap(WebGPURenderEngine._instance.getDevice(), texture.resource);
+        texture.mipmapLoaded = true;
     }
     setTextureHDRData(texture: WebGPUInternalTex, hdrInfo: HDRTextureInfo): void {
         const hdrPixelData = hdrInfo.readScanLine();
