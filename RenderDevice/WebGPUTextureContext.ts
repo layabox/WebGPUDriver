@@ -1104,7 +1104,7 @@ export class WebGPUTextureContext implements ITextureContext {
             };
             const uploadSource = compressed
                 ? new Uint8Array(source, dataOffset, imageSize)
-                : this._getKTXUploadData(texture.format, source, dataOffset, imageSize, mipmapWidth, mipmapHeight);
+                : this._getKTXUploadData(ktxInfo.format, source, dataOffset, imageSize, mipmapWidth, mipmapHeight);
             device.queue.writeTexture(imageCopy, uploadSource, dataLayout, size);
 
             dataOffset += imageSize;
