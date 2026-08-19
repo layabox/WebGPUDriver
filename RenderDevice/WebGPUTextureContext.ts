@@ -1,3 +1,4 @@
+import { Laya } from "../../../../Laya";
 import { DDSTextureInfo } from "../../../RenderEngine/DDSTextureInfo";
 import { HDRTextureInfo } from "../../../RenderEngine/HDRTextureInfo";
 import { KTXTextureInfo } from "../../../RenderEngine/KTXTextureInfo";
@@ -1493,6 +1494,12 @@ export class WebGPUTextureContext implements ITextureContext {
     }
 
     ensureScreenDepthStencil(internalRT: WebGPUInternalRT, width: number, height: number): void {
+        // 尺寸非法时跳过重建，避免在 surface 重建过渡期用 0/非法尺寸创建深度纹理
+        // （HarmonyOS 小游戏 WebGE/Vulkan 后端会 createTexture 失败 → "no image was created" → 后续 SIGSEGV）
+        if (!(width > 0) || !(height > 0)) {
+            return;
+        }
+
         const oldDepthTexture = internalRT._depthTexture;
         if (oldDepthTexture && oldDepthTexture.width === width && oldDepthTexture.height === height) {
             return;
