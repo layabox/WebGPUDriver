@@ -3,6 +3,17 @@ import { WebGPURenderContext3D } from "../../WebGPURenderContext3D";
 import { WebGPURenderElement3D } from "../../WebGPURenderElement3D";
 
 export class WebGPUMeshInstanceRenderElement extends WebGPURenderElement3D {
+    private readonly _batchInvertFrontFace: boolean;
+
+    constructor(invertFrontFace: boolean) {
+        super();
+        this._batchInvertFrontFace = invertFrontFace;
+    }
+
+    protected _getInvertFront(): boolean {
+        return this._batchInvertFrontFace;
+    }
+
     protected _getShaderInstanceDefines(context: WebGPURenderContext3D) {
         let comDef = WebGPURenderElement3D._compileDefine;
 

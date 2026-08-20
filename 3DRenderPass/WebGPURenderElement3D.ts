@@ -45,7 +45,7 @@ export class WebGPURenderElement3D implements IRenderElement3D, IRenderPipelineI
 
     protected _subShader: SubShader;
 
-    protected _invertFrontFace: boolean;
+    protected _invertFrontFace: boolean = false;
 
     //生成pipeline的时候使用
     protected _bindGroupMap: Map<number, WebGPUBindGroup> = new Map();
@@ -146,6 +146,14 @@ export class WebGPURenderElement3D implements IRenderElement3D, IRenderPipelineI
     protected _getInvertFront(): boolean {
         const transform = this.owner?.transform;
         return transform ? transform._isFrontFaceInvert : false;
+    }
+
+    protected _updateInvertFrontFace(): void {
+        const invertFrontFace = this._getInvertFront();
+        if (this._invertFrontFace !== invertFrontFace) {
+            this._invertFrontFace = invertFrontFace;
+            this._needUpdatePipeline();
+        }
     }
 
 
@@ -303,7 +311,7 @@ export class WebGPURenderElement3D implements IRenderElement3D, IRenderPipelineI
         }
 
         //是否反转面片
-        this._invertFrontFace = this._getInvertFront();
+        this._updateInvertFrontFace();
         return;
     }
 

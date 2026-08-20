@@ -64,14 +64,16 @@ export class OneBatchMark {
     stateChangeMask: number = -1;//用来判断OneBatch是否有删除和移动
     cullAdditionalInfo: CullAdditionalInfo;//用来加速cpu裁剪的结构体
     private _cacheUseNode: WebGPUBaseRenderNode;
+    readonly invertFrontFace: boolean;
 
     notifyChange(): void {
         this.stateChangeMask = Stat.loopCount;
     }
 
-    constructor(owner: BatchCullPass, agent: WebGPUMeshRenderBatchAgent) {
+    constructor(owner: BatchCullPass, agent: WebGPUMeshRenderBatchAgent, invertFrontFace: boolean = false) {
         this.owner = owner;
         this.agent = agent;
+        this.invertFrontFace = invertFrontFace;
         this.batchRenderList = new SingletonList();
         this.cullAdditionalInfo = new CullAdditionalInfo();
     }
@@ -80,7 +82,7 @@ export class OneBatchMark {
         let renderElement = this.batchRenderList.elements[0];
         renderElement.owner._renderUpdatePre(WebGPURenderContext3D._instance);
         if (!this.renderElement) {
-            this.renderElement = new WebGPUMeshInstanceRenderElement();
+            this.renderElement = new WebGPUMeshInstanceRenderElement(this.invertFrontFace);
             this._instanceStateInfo = { state: new WebGPUBufferState() };
             let geometry = this.renderGeometry = LayaGL.renderDeviceFactory.createRenderGeometryElement(MeshTopology.Triangles, DrawType.DrawElementIndirect) as WebGPURenderGeometry;
             geometry.indexFormat = renderElement.geometry.indexFormat;

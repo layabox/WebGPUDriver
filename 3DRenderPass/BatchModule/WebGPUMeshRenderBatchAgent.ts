@@ -168,7 +168,7 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
             this._batchOpaqueMarks.set(renderId, {});
         }
         const data = this._batchOpaqueMarks.get(renderId);
-        let batchmark = data[giId] || (data[giId] = new OneBatchMark(this._gpuCUllPass, this));
+        let batchmark = data[giId] || (data[giId] = new OneBatchMark(this._gpuCUllPass, this, invertFrontFace));
         return batchmark;
     }
 
@@ -350,6 +350,22 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
         return true;
     }
 
+    private _isFrontFaceBatchChanged(renderNode: WebGPUBaseRenderNode): boolean {
+        const batchRecoards = (renderNode.customData as renderNodeCustomData).batchRecoards;
+        for (let i = 0, n = batchRecoards.length; i < n; i++) {
+            const recoard = batchRecoards[i];
+            if (!recoard.canBatch) {
+                continue;
+            }
+            const transform = recoard.renderElement.transform;
+            const invertFrontFace = transform ? transform._isFrontFaceInvert : false;
+            if (recoard.batchMark.invertFrontFace !== invertFrontFace) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     updateProperty(object: BaseRender, property: string | number): void {
         let baseRenerNode = object._baseRenderNode as WebGPUBaseRenderNode;
         switch (property) {
@@ -360,6 +376,12 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
             case propertyChangeFlag.reflection:
                 this._changeElementBatchMark.add(baseRenerNode);
                 this._canKipCull = Stat.loopCount;
+                break;
+            case propertyChangeFlag.invertY:
+                if (this._isFrontFaceBatchChanged(baseRenerNode)) {
+                    this._changeElementBatchMark.add(baseRenerNode);
+                    this._canKipCull = Stat.loopCount;
+                }
                 break;
             case propertyChangeFlag.transform:
             case propertyChangeFlag.lightmapData:
