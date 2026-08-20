@@ -494,6 +494,11 @@ export class WebGPUShaderData extends ShaderData {
     setBool(index: number, value: boolean) {
         if (this._data[index] === value) return;
         this._data[index] = value;
+
+        let buffer = this._uniformBuffersPropertyMap.get(index);
+        if (buffer) {
+            buffer.setBool(index, value);
+        }
     }
 
     /**
