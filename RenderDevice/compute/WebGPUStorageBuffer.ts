@@ -3,6 +3,7 @@ import { StatElement } from '../../../../layagl/StatisticsContext';
 import { IGPUBuffer } from '../../../DriverDesign/RenderDevice/ComputeShader/IComputeContext';
 import { EDeviceBufferUsage, IDeviceBuffer } from '../../../DriverDesign/RenderDevice/IDeviceBuffer';
 import { WebGPUBuffer } from '../WebGPUBuffer';
+import { IWebGPUBindGroupBuffer, WebGPUBufferResourceVersion } from '../WebGPUBindGroupBuffer';
 import { WebGPURenderEngine } from '../WebGPURenderEngine';
 import { WebGPUShaderData } from '../WebGPUShaderData';
 import { WebGPUGlobal } from '../WebGPUStatis/WebGPUGlobal';
@@ -13,7 +14,7 @@ export interface IDeviceBufferCacheData {
     propertyID: number;
 }
 
-export class WebGPUDeviceBuffer implements IDeviceBuffer, IGPUBuffer {
+export class WebGPUDeviceBuffer implements IDeviceBuffer, IGPUBuffer, IWebGPUBindGroupBuffer {
     _buffer: WebGPUBuffer;
     private _GPUBindGroupEntry: GPUBindGroupEntry;
     private _cacheShaderData: Map<WebGPUShaderData, number> = new Map();
@@ -22,6 +23,9 @@ export class WebGPUDeviceBuffer implements IDeviceBuffer, IGPUBuffer {
     objectName: string = "WebGPUDeviceBuffer";
 
     globalId: number = WebGPUGlobal.getId(this);
+
+    /** Mutable token used by cached BindGroups when the native GPUBuffer changes. */
+    readonly bindGroupResourceVersion: WebGPUBufferResourceVersion = { value: 0 };
 
     constructor(type: EDeviceBufferUsage, usages: number = 0) {
         let usage = 0;
@@ -46,6 +50,12 @@ export class WebGPUDeviceBuffer implements IDeviceBuffer, IGPUBuffer {
                 size: this._buffer._size,
             }
         }
+    }
+
+    private _notifyBindGroupResourceChange() {
+        this.globalId = WebGPUGlobal.getId(this);
+        this.bindGroupResourceVersion.value++;
+        WebGPURenderEngine._instance.gpuBufferMgr._notifyBufferResourceChange();
     }
 
     _addCacheShaderData(shaderData: WebGPUShaderData, propertyID: number) {
@@ -79,11 +89,17 @@ export class WebGPUDeviceBuffer implements IDeviceBuffer, IGPUBuffer {
     }
 
     setDataLength(byteLength: number): void {
+        const hadBindGroupEntry = !!this._GPUBindGroupEntry;
+        const oldSource = this._buffer._source;
         const oldSize = this._buffer._size;
         this._buffer.setDataLength(byteLength);
-        if (oldSize != this._buffer._size) {
+        if (oldSize != this._buffer._size)
             LayaGL.statAgent.recordMemoryData(StatElement.M_DeviceBuffer, this._buffer._size - oldSize);
+
+        if (oldSource !== this._buffer._source) {
             this._reSetBindGroupEntry();
+            if (hadBindGroupEntry)
+                this._notifyBindGroupResourceChange();
         }
 
     }
@@ -111,6 +127,9 @@ export class WebGPUDeviceBuffer implements IDeviceBuffer, IGPUBuffer {
     }
 
     destroy(): void {
+        if (this._GPUBindGroupEntry)
+            this._notifyBindGroupResourceChange();
+        this._GPUBindGroupEntry = null;
         if (this._buffer) {
             if (this._buffer._size > 0)
                 LayaGL.statAgent.recordMemoryData(StatElement.M_DeviceBuffer, -this._buffer._size);
