@@ -10,7 +10,7 @@ import { WebGPUCommandUniformMap } from "./WebGPUCommandUniformMap";
 import { WebGPUInternalTex } from "./WebGPUInternalTex";
 import { WebGPURenderEngine } from "./WebGPURenderEngine";
 import { WebGPUShaderData } from "./WebGPUShaderData";
-import { IWebGPUUniformBuffer } from "./WebGPUUniform/IWebGPUUniformBuffer";
+import { IWebGPUUniformBuffer, WebGPUBufferResourceVersion } from "./WebGPUUniform/IWebGPUUniformBuffer";
 
 const empthArray: string[] = [];
 
@@ -18,6 +18,9 @@ const empthArray: string[] = [];
 const _scratchTex: WebGPUInternalTex[] = [];
 const _scratchVer: number[] = [];
 let _scratchN = 0;
+const _scratchBufferVersion: WebGPUBufferResourceVersion[] = [];
+const _scratchBufferVersionValue: number[] = [];
+let _scratchBufferN = 0;
 
 export class WebGPUBindGroupLayoutInfo {
 
@@ -58,12 +61,39 @@ export class WebGPUBindGroup {
     /** 建缓存时用到的纹理及其当时的 resourceVersion；命中时据此判断底层是否已更换/销毁 */
     texRefs: { tex: WebGPUInternalTex, ver: number }[] = [];
 
+    /**
+     * Buffer version tokens captured at creation. Tokens deliberately do not
+     * reference their owning UBO, avoiding cache -> UBO -> ShaderData retention.
+     */
+    bufferRefs: { token: WebGPUBufferResourceVersion, ver: number }[] = [];
+
+    private _validatedBufferEpoch: number;
+
     constructor(info: WebGPUBindGroupLayoutInfo) {
         this.info = info;
+        this._validatedBufferEpoch = WebGPURenderEngine._instance.gpuBufferMgr.bufferResourceChangeEpoch;
     }
 
-    /** 缓存条目是否仍有效：所引用的纹理底层都没被换过/销毁过 */
+    /** Common draw-path validation: O(1) unless some buffer resource changed. */
+    isBufferValid(): boolean {
+        const epoch = WebGPURenderEngine._instance.gpuBufferMgr.bufferResourceChangeEpoch;
+        if (this._validatedBufferEpoch === epoch)
+            return true;
+
+        for (let i = 0; i < this.bufferRefs.length; i++) {
+            const ref = this.bufferRefs[i];
+            if (ref.token.value !== ref.ver)
+                return false;
+        }
+
+        this._validatedBufferEpoch = epoch;
+        return true;
+    }
+
+    /** 缓存条目是否仍有效：所引用的 buffer/纹理底层都没被换过/销毁过 */
     isValid(): boolean {
+        if (!this.isBufferValid())
+            return false;
         for (let i = 0; i < this.texRefs.length; i++) {
             if (this.texRefs[i].tex.resourceVersion !== this.texRefs[i].ver)
                 return false;
@@ -271,6 +301,7 @@ export class WebGPUBindGroupCache {
         let entries: GPUBindGroupEntry[] = [];
 
         _scratchN = 0; //复位 texRefs 复用缓冲
+        _scratchBufferN = 0;
 
         let tempTex: Map<number, WebGPUInternalTex> = new Map();
 
@@ -290,6 +321,10 @@ export class WebGPUBindGroupCache {
                 let buffer = value as IWebGPUUniformBuffer;
 
                 cacheKey += `_${buffer.globalId}`;
+
+                _scratchBufferVersion[_scratchBufferN] = buffer.bindGroupResourceVersion;
+                _scratchBufferVersionValue[_scratchBufferN] = buffer.bindGroupResourceVersion.value;
+                _scratchBufferN++;
 
                 let entry = buffer.getBindGroupEntry(layoutEntry.binding);
 
@@ -379,6 +414,9 @@ export class WebGPUBindGroupCache {
         const refs: { tex: WebGPUInternalTex, ver: number }[] = [];
         for (let i = 0; i < _scratchN; i++) refs.push({ tex: _scratchTex[i], ver: _scratchVer[i] });
         res.texRefs = refs;
+        const bufferRefs: { token: WebGPUBufferResourceVersion, ver: number }[] = [];
+        for (let i = 0; i < _scratchBufferN; i++) bufferRefs.push({ token: _scratchBufferVersion[i], ver: _scratchBufferVersionValue[i] });
+        res.bufferRefs = bufferRefs;
 
         this.bindGroupCache.set(cacheKey, res);
 

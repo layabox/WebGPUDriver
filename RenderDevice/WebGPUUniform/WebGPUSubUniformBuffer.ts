@@ -15,6 +15,7 @@ export class WebGPUSubUniformBuffer extends UniformBufferBlock implements IWebGP
     private _observers: Set<WebGPUShaderData> = new Set(); // 搬迁观察者(≠ lifecycle owner)
     private _GPUBindGroupEntry: GPUBindGroupEntry;
     globalId = WebGPUGlobal.getId(this);             // BindGroup cache key,必须初始化;getId 每次返回新 id
+    readonly bindGroupResourceVersion = { value: 0 };
     uniformName: string;
 
     constructor(cluster: UniformBufferCluster, index: number, size: number, alignedSize: number, descriptor: IUniformLayout, observer: WebGPUShaderData) {
@@ -65,6 +66,7 @@ export class WebGPUSubUniformBuffer extends UniformBufferBlock implements IWebGP
         this._rebuildViews();
         this._resetBindEntry();
         this.globalId = WebGPUGlobal.getId(this);    // 资源变了→刷新 cache key,否则复用旧 BindGroup
+        this.bindGroupResourceVersion.value++;
         this.needUpload = true;
         this.markDirty();
         // 失效 key 必须用 cacheName(=descriptor.lable),不能用 uniformName(=name)。
@@ -81,6 +83,8 @@ export class WebGPUSubUniformBuffer extends UniformBufferBlock implements IWebGP
     upload(): void { this.needUpload && this.markDirty(); }
 
     _onFreed() {
+        this.bindGroupResourceVersion.value++;
+        this.cluster?.manager._notifyBufferResourceChange();
         // 借用块由外部 owner 释放时,反向摘除 ShaderData 中的强引用,避免历史换绑块滞留。
         const observers = Array.from(this._observers);
         this._observers.clear();

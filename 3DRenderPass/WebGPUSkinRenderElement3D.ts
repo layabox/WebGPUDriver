@@ -106,7 +106,7 @@ export class WebGPUSkinRenderElement3D extends WebGPURenderElement3D implements 
         {
             if (this.owner) {
                 let bindgroupChangeFlag = this.owner.bindGroupChangeFlag;
-                if (info.shaderChange || this._spriteRenderDataChange || compareCahceFlag(bindgroupChangeFlag, info.renderNodeBindGroupCacheFlag)) {
+                if (info.shaderChange || this._spriteRenderDataChange || compareCahceFlag(bindgroupChangeFlag, info.renderNodeBindGroupCacheFlag) || !info.nodeBindGroup?.isBufferValid()) {
                     info.renderNodeBindGroupCacheFlag.setValue(Stat.loopCount, WebGPURenderEngine._instance._framePassCount);
 
                     let shaderResource = shaderInstance.uniformSetMap.get(2);
@@ -125,7 +125,7 @@ export class WebGPUSkinRenderElement3D extends WebGPURenderElement3D implements 
         }
         {
             if (this._materialShaderData) {
-                if (info.shaderChange || this._materialRenderDataChange || compareCahceFlag(this._matBindGroupChangeFlag, info.matBindGroupCacheFlag)) {
+                if (info.shaderChange || this._materialRenderDataChange || compareCahceFlag(this._matBindGroupChangeFlag, info.matBindGroupCacheFlag) || !info.matBindGroup?.isBufferValid()) {
                     info.matBindGroupCacheFlag.setValue(Stat.loopCount, WebGPURenderEngine._instance._framePassCount);
                     let shaderResource = shaderInstance.uniformSetMap.get(3);
                     let textureExitsMask = shaderInstance.uniformTextureExits.get(3);

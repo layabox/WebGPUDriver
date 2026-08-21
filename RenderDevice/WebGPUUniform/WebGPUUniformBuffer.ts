@@ -19,6 +19,7 @@ export class WebGPUUniformBuffer extends UniformBufferWriter implements IWebGPUU
     bytelength: number;
 
     globalId = WebGPUGlobal.getId(this);             // BindGroup cache key(独立 buffer 不搬迁,无需刷新)
+    readonly bindGroupResourceVersion = { value: 0 };
     protected _GPUBindGroupEntry: GPUBindGroupEntry;
     protected _gpuBuffer: GPUBuffer;
 
@@ -69,6 +70,8 @@ export class WebGPUUniformBuffer extends UniformBufferWriter implements IWebGPUU
     }
 
     destroy(): void {
+        this.bindGroupResourceVersion.value++;
+        WebGPURenderEngine._instance.gpuBufferMgr._notifyBufferResourceChange();
         this.needUpload = false;
         this._GPUBindGroupEntry = null;
         if (this._gpuBuffer) {

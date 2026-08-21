@@ -493,7 +493,7 @@ export class WebGPURenderElement2D implements IRenderElement2D, IRenderPipelineI
         }
         {
             if (this._value2DShaderData) {
-                if (info.shaderChange || this._value2DRenderDataChange || compareCahceFlag(this._value2DBindGroupChangeFlag, info.renderNodeBindGroupCacheFlag)) {
+                if (info.shaderChange || this._value2DRenderDataChange || compareCahceFlag(this._value2DBindGroupChangeFlag, info.renderNodeBindGroupCacheFlag) || !info.nodeBindGroup?.isBufferValid()) {
                     info.renderNodeBindGroupCacheFlag.setValue(Stat.loopCount, WebGPURenderEngine._instance._framePassCount);
                     let resource = shaderInstance.uniformSetMap.get(1);
                     let textureExitsMask = shaderInstance.uniformTextureExits.get(1);
@@ -507,7 +507,7 @@ export class WebGPURenderElement2D implements IRenderElement2D, IRenderPipelineI
         }
         {
             if (this._materialShaderData) {
-                if (info.shaderChange || this._materialRenderDataChange || compareCahceFlag(this._matBindGroupChangeFlag, info.matBindGroupCacheFlag)) {
+                if (info.shaderChange || this._materialRenderDataChange || compareCahceFlag(this._matBindGroupChangeFlag, info.matBindGroupCacheFlag) || !info.matBindGroup?.isBufferValid()) {
                     info.matBindGroupCacheFlag.setValue(Stat.loopCount, WebGPURenderEngine._instance._framePassCount);
                     let shaderResource = shaderInstance.uniformSetMap.get(2);
                     let textureExitsMask = shaderInstance.uniformTextureExits.get(2);

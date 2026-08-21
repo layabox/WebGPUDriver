@@ -305,6 +305,22 @@ export class WebGPURenderContext3D implements IRenderContext3D {
         this._getSceneCameraCacheKey();
     }
 
+    /** Rebuild global BindGroups if element preparation relocated a pooled UBO. */
+    private _ensureGlobalBindGroupsValid() {
+        const engine = WebGPURenderEngine._instance;
+        if (this._sceneData && !this._sceneBindGroup?.isBufferValid()) {
+            const commands = Array.from(this.preDrawUniformMaps);
+            const resource = WebGPUBindGroupHelper.createBindPropertyInfoArrayByCommandMap(0, commands);
+            this._sceneBindGroup = engine.bindGroupCache.getBindGroup(commands, this._sceneData, null, resource, ~0);
+        }
+
+        if (this.cameraData && !this._cameraBindGroup?.isBufferValid()) {
+            const commands = ["BaseCamera"];
+            const resource = WebGPUBindGroupHelper.createBindPropertyInfoArrayByCommandMap(1, commands);
+            this._cameraBindGroup = engine.bindGroupCache.getBindGroup(commands, this.cameraData, null, resource, ~0);
+        }
+    }
+
     /**
      * 设置屏幕渲染目标
      */
@@ -485,6 +501,7 @@ export class WebGPURenderContext3D implements IRenderContext3D {
             element._preUpdatePre(this); //渲染前准备，如有必要，编译着色器
         }
 
+        this._ensureGlobalBindGroupsValid();
         WebGPURenderEngine._instance.gpuBufferMgr.upload();
 
         LayaGL.statAgent.recordTimeData(StatElement.T_3DContextPre, Browser.now() - time);
@@ -518,6 +535,7 @@ export class WebGPURenderContext3D implements IRenderContext3D {
         this._setScreenRT();
         this._prepareContext();
         node._preUpdatePre(this);
+        this._ensureGlobalBindGroupsValid();
         //数据更新
         WebGPURenderEngine._instance.gpuBufferMgr.upload();
 
