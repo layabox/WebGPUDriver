@@ -56,7 +56,7 @@ export class WebGPURenderElement2D implements IRenderElement2D, IRenderPipelineI
     protected _drawCacheArray: OneDrawCacheInfo[];//当前渲染pass的渲染数据
 
     //renderElement本身资源改动
-    protected _matChangeFlag: Vector2 = new Vector2();//记录material改动
+    protected _materialStateRevision: number = 0;//记录material或subShader对象改动
     protected _pipelineChangeFlag: Vector2 = new Vector2();
     protected _valueChangeFlag: Vector2 = new Vector2();
     protected _cacheGeometryStateID: number = -1;
@@ -108,7 +108,7 @@ export class WebGPURenderElement2D implements IRenderElement2D, IRenderPipelineI
     public set materialShaderData(value: WebGPUShaderData) {
         if (this._materialShaderData != value) {
             this._materialShaderData = value;
-            this._matChangeFlag.setValue(Stat.loopCount, WebGPURenderEngine._instance._framePassCount)
+            this._materialStateRevision++;
         }
     }
 
@@ -119,7 +119,7 @@ export class WebGPURenderElement2D implements IRenderElement2D, IRenderPipelineI
     public set subShader(value: SubShader) {
         if (this._subShader != value) {
             this._subShader = value;
-            this._matChangeFlag.setValue(Stat.loopCount, WebGPURenderEngine._instance._framePassCount);
+            this._materialStateRevision++;
         }
     }
 
@@ -555,7 +555,7 @@ export class WebGPURenderElement2D implements IRenderElement2D, IRenderPipelineI
     }
 
     protected _updateMatChangeFlag() {
-        this._materialRenderDataChange = compareCahceFlag(this._matChangeFlag, this._drawPassInfo.matCacheFlag);//MaterialShaderData变动或者shader变动
+        this._materialRenderDataChange = this._materialStateRevision !== this._drawPassInfo.materialStateRevision;//MaterialShaderData变动或者shader变动
         if (this._value2DShaderData && compareCahceFlag(this._valueChangeFlag, this._drawPassInfo.nodeCacheFlag)) {
             this._drawPassInfo.nodeCacheFlag.setValue(Stat.loopCount, WebGPURenderEngine._instance._framePassCount);
             this._value2DRenderDataChange = true;
@@ -567,7 +567,6 @@ export class WebGPURenderElement2D implements IRenderElement2D, IRenderPipelineI
 
 
     protected _handleMatChange() {
-        this._drawPassInfo.matCacheFlag.setValue(Stat.loopCount, WebGPURenderEngine._instance._framePassCount);
         if (this._materialShaderData) {
             let shadername = this._subShader._owner.name;
             if (!WebGPURenderElement2D._matChangeFlagMap.has(shadername))
@@ -591,6 +590,7 @@ export class WebGPURenderElement2D implements IRenderElement2D, IRenderPipelineI
             this._matBindGroupLayoutFlag = zeroFlag;
             this._matDefChangeFlag = zeroFlag;
         }
+        this._drawPassInfo.materialStateRevision = this._materialStateRevision;
     }
 
     /**

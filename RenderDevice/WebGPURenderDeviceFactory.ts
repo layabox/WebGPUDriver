@@ -71,7 +71,7 @@ export function coverCahceFlag(coverFlag: Vector2, oldFlag: Vector2) {
 
 
 export class OneDrawPassCacheInfo {
-    matCacheFlag: Vector2 = new Vector2(-1, -1);
+    materialStateRevision: number = -1;
     nodeCacheFlag: Vector2 = new Vector2(-1, -1);
     passDefineCacheFlag: Vector2 = new Vector2(-1, -1);
     geometryStateID: number = -1;
