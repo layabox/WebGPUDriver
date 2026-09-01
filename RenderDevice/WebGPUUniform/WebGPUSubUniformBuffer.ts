@@ -5,6 +5,7 @@ import { UniformBufferCluster } from "../../../DriverDesign/RenderDevice/Uniform
 import { WebGPUShaderData } from "../WebGPUShaderData";
 import { WebGPUGlobal } from "../WebGPUStatis/WebGPUGlobal";
 import { IWebGPUUniformBuffer } from "./IWebGPUUniformBuffer";
+import type { WebGPUBufferCluster } from "./WebGPUBufferCluster";
 import { WebGPUUniformBufferDescriptor } from "./WebGPUUniformBufferBase";
 
 /**
@@ -80,7 +81,11 @@ export class WebGPUSubUniformBuffer extends UniformBufferBlock implements IWebGP
         return this._GPUBindGroupEntry;
     }
 
-    upload(): void { this.needUpload && this.markDirty(); }
+    upload(): void {
+        const cluster = this.cluster as WebGPUBufferCluster;
+        if (this.needUpload && !cluster._isUploadBlockPending(this.index))
+            this.markDirty();
+    }
 
     _onFreed() {
         this.bindGroupResourceVersion.value++;
