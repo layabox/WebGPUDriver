@@ -100,6 +100,18 @@ export class WebGPURenderEngine extends EventDispatcher implements IRenderEngine
 
     useSPRIV: boolean = false;
 
+    /**
+     * @en Whether each pooled UBO GPUBuffer uploads one continuous range from its first dirty block to its last dirty block. This reduces writeBuffer calls at the cost of uploading unchanged data between dirty blocks.
+     * @zh 池化 UBO 是否从首个脏块到最后一个脏块一次性连续上传。开启后会减少 writeBuffer 调用次数，但会额外上传脏块之间未变化的数据。
+     */
+    get reduceWriteBufferCalls(): boolean {
+        return this.gpuBufferMgr.reduceWriteBufferCalls;
+    }
+
+    set reduceWriteBufferCalls(value: boolean) {
+        this.gpuBufferMgr.reduceWriteBufferCalls = value;
+    }
+
     globalId: number;
     objectName: string = 'WebGPURenderEngine';
 
