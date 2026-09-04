@@ -502,7 +502,6 @@ export class WebGPURenderContext3D implements IRenderContext3D {
         }
 
         this._ensureGlobalBindGroupsValid();
-        WebGPURenderEngine._instance.gpuBufferMgr.upload();
 
         LayaGL.statAgent.recordTimeData(StatElement.T_3DContextPre, Browser.now() - time);
         time = Browser.now();
@@ -536,10 +535,6 @@ export class WebGPURenderContext3D implements IRenderContext3D {
         this._prepareContext();
         node._preUpdatePre(this);
         this._ensureGlobalBindGroupsValid();
-        //数据更新
-        WebGPURenderEngine._instance.gpuBufferMgr.upload();
-
-
         if (this._needStart) {
             this._start();
             this._needStart = false;

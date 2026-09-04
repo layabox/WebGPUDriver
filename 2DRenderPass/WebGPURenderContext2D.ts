@@ -258,7 +258,6 @@ export class WebGPURenderContext2D implements IRenderContext2D {
             elements[i]._prepare(this);
         }
         this._ensurePassBindGroupValid();
-        WebGPURenderEngine._instance.gpuBufferMgr.upload();
         LayaGL.statAgent.recordTimeData(StatElement.T_2DContextPre, Browser.now() - time);
         time = Browser.now();
         for (let i = 0, n = list.length; i < n; i++) {
@@ -325,7 +324,6 @@ export class WebGPURenderContext2D implements IRenderContext2D {
         this._prepareContext();
         node._prepare(this);
         this._ensurePassBindGroupValid();
-        WebGPURenderEngine._instance.gpuBufferMgr.upload();
         node._render(this, this.renderCommand);
         this._submit();
         LayaGL.statAgent.recordCTData(StatElement.CT_2DDrawCall, 1);
