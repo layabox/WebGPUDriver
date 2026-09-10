@@ -339,6 +339,7 @@ export class WebGPUInternalTex implements InternalTexture {
 
     private getAttachmentView(descriptor: GPUTextureViewDescriptor) {
         descriptor.aspect = 'all';
+        descriptor.mipLevelCount = 1;
 
         this.attachmentView = this.resource.createView(descriptor);
         return this.attachmentView;
