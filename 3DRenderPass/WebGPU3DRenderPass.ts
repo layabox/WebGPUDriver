@@ -117,7 +117,7 @@ export class WebGPU3DRenderPass implements IRender3DProcess {
 
         camera._shaderValues.setTexture(DepthPass.DEPTHTEXTURE, this._defaultDepthTex);
 
-        const enableShadow = (Scene3D._updateMark % camera.scene._ShadowMapupdateFrequency === 0) && Stat.enableShadow;
+        const enableShadow = (camera.scene._lightCullingMaskUsed || Scene3D._updateMark % camera.scene._ShadowMapupdateFrequency === 0) && Stat.enableShadow;
         this._renderPass.shadowCastPass = enableShadow;
 
         camera.scene._shaderValues.setTexture(ShadowCasterPass.SHADOW_MAP, this._defaultShadowMap);
