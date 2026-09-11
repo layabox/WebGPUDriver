@@ -90,7 +90,7 @@ export class BatchCullPass {
 
     private _cullPlaneData: Float32Array;
     private _cullPlaneData_Uint32: Uint32Array;
-    private maxCullPlane: number = 5;
+    private maxCullPlane: number = 6;//1个相机 + 4个方向光级联 + 1个聚光灯裁剪视锥
     static TotleCullNeedV4Count: number = 6 * 8;//6个plane  1个v4 position  1个v4 uint RenderLayer  所以是8个Vec4  总共六个裁剪视锥
     static oneCullNeedFloatCount: number = 4 * 8;
     //compute Compute data
