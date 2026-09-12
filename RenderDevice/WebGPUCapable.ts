@@ -43,6 +43,7 @@ export class WebGPUCapable {
         this._capabilityMap.set(RenderCapable.ComputeShader, true);
         this._capabilityMap.set(RenderCapable.StorageBuffer, true);
         this._capabilityMap.set(RenderCapable.IndirectDraw, true);
+        this._capabilityMap.set(RenderCapable.Texture_NPOTFull, true);
 
         let features = descriptor.requiredFeatures;
 

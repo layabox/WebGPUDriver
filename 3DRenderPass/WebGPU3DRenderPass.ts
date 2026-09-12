@@ -154,6 +154,11 @@ export class WebGPU3DRenderPass implements IRender3DProcess {
             camera.scene._shaderValues.setVector(ShadowCasterPass.SHADOW_PARAMS, shadowParams);
         }
 
+        renderPass.blitOpaqueBuffer.clear();
+        if (camera.opaquePass && camera._opaqueTexture) {
+            renderPass.blitOpaqueBuffer.blitScreenQuad(renderRT, camera._opaqueTexture);
+        }
+
         if (Stat.enablePostprocess && camera.postProcess && camera.postProcess.enable && camera.postProcess.effects.length > 0) {
             this._renderPass.enablePostProcess = Stat.enablePostprocess;
             this._renderPass.postProcess = camera.postProcess._context.command;

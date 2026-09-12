@@ -12,6 +12,7 @@ import { WebGPURenderEngine } from "./WebGPURenderEngine";
 import { WebGPUSampler, WebGPUSamplerParams } from "./WebGPUSampler";
 import { WebGPUShaderData } from "./WebGPUShaderData";
 import { WebGPUTextureFormat } from "./WebGPUTextureContext";
+import { numMipLevels } from "./Utils/Mipmap";
 
 export class WebGPUInternalTex implements InternalTexture {
     static _idCounter: number = 0;
@@ -27,7 +28,8 @@ export class WebGPUInternalTex implements InternalTexture {
         }
 
         this._resource = value;
-        this._gpuView = null;
+        this.samplerView = null;
+        this.attachmentView = null;
 
         this.getTextureView();
     }
@@ -38,8 +40,26 @@ export class WebGPUInternalTex implements InternalTexture {
     isPotSize: boolean;
     mipmap: boolean;
     mipmapCount: number;
-    baseMipmapLevel: number;
-    maxMipmapLevel: number;
+    private _baseMipmapLevel: number;
+    get baseMipmapLevel(): number {
+        return this._baseMipmapLevel;
+    }
+    set baseMipmapLevel(value: number) {
+        if (this._baseMipmapLevel !== value) {
+            this._baseMipmapLevel = value;
+            this._invalidateMipmapViews();
+        }
+    }
+    private _maxMipmapLevel: number;
+    get maxMipmapLevel(): number {
+        return this._maxMipmapLevel;
+    }
+    set maxMipmapLevel(value: number) {
+        if (this._maxMipmapLevel !== value) {
+            this._maxMipmapLevel = value;
+            this._invalidateMipmapViews();
+        }
+    }
     useSRGBLoad: boolean;
     gammaCorrection: number;
     multiSamplers: number;
@@ -63,6 +83,15 @@ export class WebGPUInternalTex implements InternalTexture {
         this.shaderDatas.forEach((value, key) => {
             key.bindGroupUpdateTex(value, this);
         });
+    }
+
+    private _invalidateMipmapViews() {
+        this.samplerView = null;
+        this.attachmentView = null;
+        if (this._resource) {
+            // Precomputed mip chains can expose fewer levels than the allocation.
+            this._onStateChange();
+        }
     }
 
     //sampler 
@@ -207,8 +236,8 @@ export class WebGPUInternalTex implements InternalTexture {
             this.isPotSize = this.isPotSize && _isPot(this.depth);
         }
 
-        this.mipmap = mipmap && this.isPotSize;
-        this.mipmapCount = this.mipmap ? Math.max(Math.ceil(Math.log2(width)) + 1, Math.ceil(Math.log2(height)) + 1) : 1;
+        this.mipmap = mipmap && multiSamples === 1;
+        this.mipmapCount = this.mipmap ? numMipLevels([width, height, depth], dimension === TextureDimension.Tex3D ? '3d' : '2d') : 1;
         this.maxMipmapLevel = this.mipmapCount - 1;
         this.baseMipmapLevel = 0;
         this.useSRGBLoad = useSRGBLoader;
@@ -313,11 +342,29 @@ export class WebGPUInternalTex implements InternalTexture {
         this._statistics_M_TextureA = StatElement.M_RenderTexture;
     }
 
-    _gpuView: GPUTextureView;
-    getTextureView() {
-        if (this._gpuView) {
-            return this._gpuView;
+    private samplerView: GPUTextureView;
+    private attachmentView: GPUTextureView;
+
+    private getSamplerView(descriptor: GPUTextureViewDescriptor): GPUTextureView {
+        if (this.format === RenderTargetFormat.DEPTHSTENCIL_24_8) {
+            descriptor.aspect = 'depth-only';
         }
+        this.samplerView = this.resource.createView(descriptor);
+        return this.samplerView;
+    }
+
+    private getAttachmentView(descriptor: GPUTextureViewDescriptor): GPUTextureView {
+        descriptor.aspect = 'all';
+        descriptor.mipLevelCount = 1;
+        this.attachmentView = this.resource.createView(descriptor);
+        return this.attachmentView;
+    }
+
+    getTextureView(attachment: boolean = false): GPUTextureView {
+        const cachedView = attachment ? this.attachmentView : this.samplerView;
+        if (cachedView)
+            return cachedView;
+
         let dimension: GPUTextureViewDimension;
         switch (this.dimension) {
             case TextureDimension.Tex2D:
@@ -345,9 +392,9 @@ export class WebGPUInternalTex implements InternalTexture {
             dimension,
             baseMipLevel: this.baseMipmapLevel,
             mipLevelCount: this.maxMipmapLevel - this.baseMipmapLevel + 1,
-        }
-        this._gpuView = this.resource.createView(descriptor);
-        return this._gpuView;
+        };
+
+        return attachment ? this.getAttachmentView(descriptor) : this.getSamplerView(descriptor);
     }
 
     private _changeTexMemory(memory: number) {

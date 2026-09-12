@@ -1,5 +1,8 @@
+import { BaseCamera } from "../../../d3/core/BaseCamera";
+import { CommandBuffer } from "../../../d3/core/render/command/CommandBuffer";
 import { Laya3DRender } from "../../../d3/RenderObjs/Laya3DRender";
 import { RenderClearFlag } from "../../../RenderEngine/RenderEnum/RenderClearFlag";
+import { Texture2D } from "../../../resource/Texture2D";
 import { ForwardAddClusterRP } from "../../DriverCommon/ForwardAddClusterRP";
 import { RenderPassUtil } from "../../DriverCommon/RenderPassUtil";
 import { IRenderContext3D, IRenderElement3D } from "../../DriverDesign/3DRenderPass/I3DRenderPass";
@@ -10,6 +13,8 @@ import { WebGPURenderContext3D } from "./WebGPURenderContext3D";
  * WebGPU前向渲染流程
  */
 export class WebGPUForwardAddClusterRP extends ForwardAddClusterRP {
+    blitOpaqueBuffer: CommandBuffer = new CommandBuffer();
+
     constructor() {
         super();
         let context = WebGPURenderContext3D._instance;
@@ -49,12 +54,24 @@ export class WebGPUForwardAddClusterRP extends ForwardAddClusterRP {
             }
         }
 
-        this.enableOpaque && this._opaqueTexturePass();
+        if (this.camera.opaquePass && this.camera._opaqueTexture)
+            this._opaqueTexturePass(context);
 
         RenderPassUtil.renderCmd(this.beforeTransparentCmds, context);
         RenderPassUtil.recoverRenderContext3D(context, this.destTarget);
 
         context.setClearData(RenderClearFlag.Nothing, this.clearColor, 1, 0);
         this._transparent.renderQueue(context);
+    }
+
+    protected _opaqueTexturePass(context: IRenderContext3D): void {
+        const cameraData = context.cameraData;
+        const opaqueTexture = cameraData.getTexture(BaseCamera.OPAQUETEXTURE);
+        // WebGPU validates every bound texture, even when the blit shader does not sample it.
+        cameraData.setTexture(BaseCamera.OPAQUETEXTURE, Texture2D.blackTexture);
+        this.blitOpaqueBuffer._apply(false);
+        context.runCMDList(this.blitOpaqueBuffer._renderCMDs);
+        // Transparent objects rendered afterwards must sample the completed opaque texture.
+        cameraData.setTexture(BaseCamera.OPAQUETEXTURE, opaqueTexture);
     }
 }

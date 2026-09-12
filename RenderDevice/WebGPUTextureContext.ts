@@ -10,7 +10,7 @@ import { NotImplementedError } from "../../../utils/Error";
 import { ITextureContext } from "../../DriverDesign/RenderDevice/ITextureContext";
 import { InternalRenderTarget } from "../../DriverDesign/RenderDevice/InternalRenderTarget";
 import { InternalTexture } from "../../DriverDesign/RenderDevice/InternalTexture";
-import { genMipmap } from "./Utils/Mipmap";
+import { encodeMipmaps, genMipmap, numMipLevels } from "./Utils/Mipmap";
 import { doPremultiplyAlpha } from "./Utils/PreMultiplyAlpha";
 import { WebGPUInternalRT } from "./WebGPUInternalRT";
 import { WebGPUInternalTex } from "./WebGPUInternalTex";
@@ -576,7 +576,6 @@ export class WebGPUTextureContext implements ITextureContext {
         };
         const canCopy = !isCompressTexture;
         let usage = GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST;
-        const mipLevelCount = generateMipmap ? Math.max(Math.ceil(Math.log2(width)) + 1, Math.ceil(Math.log2(height)) + 1) : 1;
         if (canCopy)
             usage |= GPUTextureUsage.RENDER_ATTACHMENT;
 
@@ -595,7 +594,7 @@ export class WebGPUTextureContext implements ITextureContext {
         }
         const textureDescriptor: GPUTextureDescriptor = {
             size: textureSize,
-            mipLevelCount,
+            mipLevelCount: generateMipmap && multiSamples === 1 ? numMipLevels(textureSize, dimensionType) : 1,
             sampleCount: multiSamples,
             dimension: dimensionType,
             format: gpuFormat,
@@ -619,11 +618,12 @@ export class WebGPUTextureContext implements ITextureContext {
             case TextureFormat.R8G8B8A8:
             case TextureFormat.R5G6B5:
             case TextureFormat.Alpha8:
-            case TextureFormat.R32G32B32A32:
-            case TextureFormat.R32G32B32:
             case TextureFormat.R16G16B16A16:
             case TextureFormat.R16G16B16:
                 return true;
+            case TextureFormat.R32G32B32A32:
+            case TextureFormat.R32G32B32:
+                return !!this._engine.getCapable(RenderCapable.Texture_FloatLinearFiltering);
             default:
                 return false;
         }
@@ -986,7 +986,7 @@ export class WebGPUTextureContext implements ITextureContext {
             }
 
             if (compressed) {
-                let dataLength = (((Math.max(4, mipmapWidth) / 4) * Math.max(4, mipmapHeight)) / 4) * blockBytes;
+                let dataLength = Math.ceil(mipmapWidth / 4) * Math.ceil(mipmapHeight / 4) * blockBytes;
 
                 let sourceData = new Uint8Array(source, dataOffset, dataLength);
                 device.queue.writeTexture(imageCopy, sourceData, dataLayout, size);
@@ -1001,8 +1001,8 @@ export class WebGPUTextureContext implements ITextureContext {
                 dataOffset += dataLength * channelsByte;
             }
 
-            mipmapWidth = Math.max(1, mipmapWidth * 0.5);
-            mipmapHeight = Math.max(1, mipmapHeight * 0.5);
+            mipmapWidth = Math.max(1, Math.floor(mipmapWidth * 0.5));
+            mipmapHeight = Math.max(1, Math.floor(mipmapHeight * 0.5));
         }
         texture.mipmapLoaded = true;
     }
@@ -1248,8 +1248,8 @@ export class WebGPUTextureContext implements ITextureContext {
                 dataOffset += 3 - ((imageSize + 3) % 4);
             }
 
-            mipmapWidth = Math.max(1, mipmapWidth * 0.5);
-            mipmapHeight = Math.max(1, mipmapHeight * 0.5);
+            mipmapWidth = Math.max(1, Math.floor(mipmapWidth * 0.5));
+            mipmapHeight = Math.max(1, Math.floor(mipmapHeight * 0.5));
         }
         texture.mipmapLoaded = true;
     }
@@ -1308,7 +1308,7 @@ export class WebGPUTextureContext implements ITextureContext {
                 }
 
                 if (compressed) {
-                    let dataLength = Math.max(4, mipmapWidth) / 4 * Math.max(4, mipmapHeight) / 4 * blockBytes;
+                    let dataLength = Math.ceil(mipmapWidth / 4) * Math.ceil(mipmapHeight / 4) * blockBytes;
                     let sourceData = new Uint8Array(source, dataOffset, dataLength);
                     device.queue.writeTexture(imageCopy, sourceData, dataLayout, size);
 
@@ -1321,8 +1321,8 @@ export class WebGPUTextureContext implements ITextureContext {
 
                     dataOffset += dataLength * channelsByte;
                 }
-                mipmapWidth = Math.max(1, mipmapWidth * 0.5);
-                mipmapHeight = Math.max(1, mipmapHeight * 0.5);
+                mipmapWidth = Math.max(1, Math.floor(mipmapWidth * 0.5));
+                mipmapHeight = Math.max(1, Math.floor(mipmapHeight * 0.5));
             }
         }
         texture.mipmapLoaded = true;
@@ -1407,6 +1407,7 @@ export class WebGPUTextureContext implements ITextureContext {
     }
 
     createRenderTargetInternal(width: number, height: number, colorFormat: RenderTargetFormat, depthStencilFormat: RenderTargetFormat, generateMipmap: boolean, sRGB: boolean, multiSamples: number, storage: boolean): InternalRenderTarget {
+        generateMipmap = generateMipmap && this._canGenerateMipmapByFormat(colorFormat);
         const useSRGBExt = this._isSRGBFormat(colorFormat) || (sRGB && this._supportSRGB(colorFormat, generateMipmap));
         let gammaCorrection = 1.0;
         // if (!useSRGBExt && sRGB)
@@ -1414,11 +1415,14 @@ export class WebGPUTextureContext implements ITextureContext {
         const pixelByteSize = this._getGPURenderTexturePixelByteSize(colorFormat);
         const gpuColorFormat = this._getGPURenderTargetFormat(colorFormat, sRGB, storage);
         const gpuColorDescriptor = this._getGPUTextureDescriptor(TextureDimension.Tex2D, width, height, gpuColorFormat, 1, generateMipmap, multiSamples, false);
-        gpuColorDescriptor.usage = GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST;
+        gpuColorDescriptor.usage = GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT;
+        if (multiSamples === 1) {
+            gpuColorDescriptor.usage |= GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST;
+        }
 
         if (storage) {
             let supportStorage = this._supportStorage(gpuColorFormat);
-            if (supportStorage) {
+            if (supportStorage && multiSamples === 1) {
                 gpuColorDescriptor.usage |= GPUTextureUsage.STORAGE_BINDING;
             }
             else {
@@ -1434,7 +1438,7 @@ export class WebGPUTextureContext implements ITextureContext {
         internalRT._textures[0].resource = gpuColorTexture;
         internalRT._textures[0]._webGPUFormat = gpuColorFormat;
         internalRT._textures[0].statisAsRenderTexture();
-        internalRT._textures[0].gpuMemory = (width * height * multiSamples * pixelByteSize * (generateMipmap ? 1.33333 : 1)) | 0;
+        internalRT._textures[0].gpuMemory = (width * height * multiSamples * pixelByteSize * (internalRT._textures[0].mipmap ? 1.33333 : 1)) | 0;
         if (multiSamples > 1) {
             const gpuColorDescriptor = this._getGPUTextureDescriptor(TextureDimension.Tex2D, width, height, gpuColorFormat, 1, generateMipmap, 1, false);
             gpuColorDescriptor.usage = GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST;
@@ -1455,11 +1459,11 @@ export class WebGPUTextureContext implements ITextureContext {
         if (depthStencilFormat !== RenderTargetFormat.None) {
             const pixelByteSize = this._getGPURenderTexturePixelByteSize(depthStencilFormat);
             const gpuDepthFormat = this._getGPURenderTargetFormat(depthStencilFormat, false, storage);
-            const gpuDepthDescriptor = this._getGPUTextureDescriptor(TextureDimension.Tex2D, width, height, gpuDepthFormat, 1, generateMipmap, multiSamples, false);
+            const gpuDepthDescriptor = this._getGPUTextureDescriptor(TextureDimension.Tex2D, width, height, gpuDepthFormat, 1, false, multiSamples, false);
             gpuDepthDescriptor.usage = GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT;
             gpuDepthDescriptor.label = 'renderTarget depth';
             const gpuDepthTexture = this._engine.getDevice().createTexture(gpuDepthDescriptor);
-            internalRT._depthTexture = new WebGPUInternalTex(width, height, 1, TextureDimension.Tex2D, false, 1, false, 1);
+            internalRT._depthTexture = new WebGPUInternalTex(width, height, 1, TextureDimension.Tex2D, false, multiSamples, false, 1);
             internalRT._depthTexture.format = depthStencilFormat;
             internalRT._depthTexture.resource = gpuDepthTexture;
             internalRT._depthTexture._webGPUFormat = gpuDepthFormat;
@@ -1468,6 +1472,20 @@ export class WebGPUTextureContext implements ITextureContext {
         }
         internalRT._getCacheInfo();
         return internalRT;
+    }
+
+    /** Records mip updates after the render pass (including MSAA resolve) has ended. */
+    encodeRenderTargetMipmaps(renderTarget: WebGPUInternalRT, encoder: GPUCommandEncoder): void {
+        if (!renderTarget || !renderTarget._generateMipmap) return;
+        const textures = renderTarget._samples > 1 ? renderTarget._texturesResolve : renderTarget._textures;
+        for (const texture of textures) {
+            const resource = texture.resource;
+            if (texture.mipmap && texture.baseMipmapLevel === 0 && resource.mipLevelCount > 1
+                && resource.sampleCount === 1 && resource.dimension === '2d'
+                && this._canGenerateMipmapByFormat(texture.format)) {
+                encodeMipmaps(this._engine.getDevice(), encoder, resource);
+            }
+        }
     }
 
     createRenderTargetDepthTexture(renderTarget: WebGPUInternalRT, dimension: TextureDimension, width: number, height: number): WebGPUInternalTex {
