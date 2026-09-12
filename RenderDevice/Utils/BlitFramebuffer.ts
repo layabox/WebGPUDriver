@@ -100,6 +100,7 @@ function getDepthBlitWGSL(invertY: boolean, msaa: boolean) {
  * @param width 拷贝宽度
  * @param height 拷贝高度
  * @param invertY 是否翻转Y轴
+ * @param commandEncoder 可选，传入时仅录制命令，由调用方提交
  */
 export function blitFramebuffer(
     device: GPUDevice,
@@ -111,7 +112,8 @@ export function blitFramebuffer(
     dstDepthFormat: GPUTextureFormat | null,
     width: number,
     height: number,
-    invertY: boolean
+    invertY: boolean,
+    commandEncoder?: GPUCommandEncoder
 ): void {
     let perDeviceInfo = byDevice.get(device);
     if (!perDeviceInfo) {
@@ -131,7 +133,7 @@ export function blitFramebuffer(
     }
     const colorSampler = perDeviceInfo.colorSampler;
 
-    const encoder = device.createCommandEncoder({ label: 'blitFramebuffer encoder' });
+    const encoder = commandEncoder || device.createCommandEncoder({ label: 'blitFramebuffer encoder' });
 
     // 颜色拷贝
     {
@@ -158,14 +160,14 @@ export function blitFramebuffer(
             layout: pipeline.getBindGroupLayout(0),
             entries: [
                 { binding: 0, resource: colorSampler },
-                { binding: 1, resource: srcColorTexture.createView() },
+                { binding: 1, resource: srcColorTexture.createView({ baseMipLevel: 0, mipLevelCount: 1 }) },
             ],
         });
 
         const pass = encoder.beginRenderPass({
             label: 'blitFramebuffer color pass',
             colorAttachments: [{
-                view: dstColorTexture.createView(),
+                view: dstColorTexture.createView({ baseMipLevel: 0, mipLevelCount: 1 }),
                 loadOp: 'clear',
                 storeOp: 'store',
             }],
@@ -235,5 +237,5 @@ export function blitFramebuffer(
         pass.end();
     }
 
-    device.queue.submit([encoder.finish()]);
+    if (!commandEncoder) device.queue.submit([encoder.finish()]);
 }

@@ -12,7 +12,7 @@ import { ITextureContext } from "../../DriverDesign/RenderDevice/ITextureContext
 import { InternalRenderTarget } from "../../DriverDesign/RenderDevice/InternalRenderTarget";
 import { InternalTexture } from "../../DriverDesign/RenderDevice/InternalTexture";
 import { blitFramebuffer } from "./Utils/BlitFramebuffer";
-import { genMipmap, numMipLevels } from "./Utils/Mipmap";
+import { encodeMipmaps, genMipmap, numMipLevels } from "./Utils/Mipmap";
 import { doPremultiplyAlpha } from "./Utils/PreMultiplyAlpha";
 import { WebGPUInternalRT } from "./WebGPUInternalRT";
 import { WebGPUInternalTex } from "./WebGPUInternalTex";
@@ -627,11 +627,12 @@ export class WebGPUTextureContext implements ITextureContext {
             case TextureFormat.R8G8B8A8:
             case TextureFormat.R5G6B5:
             case TextureFormat.Alpha8:
-            case TextureFormat.R32G32B32A32:
-            case TextureFormat.R32G32B32:
             case TextureFormat.R16G16B16A16:
             case TextureFormat.R16G16B16:
                 return true;
+            case TextureFormat.R32G32B32A32:
+            case TextureFormat.R32G32B32:
+                return !!this._engine.getCapable(RenderCapable.Texture_FloatLinearFiltering);
             default:
                 return false;
         }
@@ -1414,6 +1415,7 @@ export class WebGPUTextureContext implements ITextureContext {
     }
 
     createRenderTargetInternal(width: number, height: number, colorFormat: RenderTargetFormat, depthStencilFormat: RenderTargetFormat, generateMipmap: boolean, sRGB: boolean, multiSamples: number, storage: boolean): InternalRenderTarget {
+        generateMipmap = generateMipmap && this._canGenerateMipmapByFormat(colorFormat);
         const useSRGBExt = this._isSRGBFormat(colorFormat) || (sRGB && this._supportSRGB(colorFormat, generateMipmap));
         let gammaCorrection = 1.0;
         // if (!useSRGBExt && sRGB)
@@ -1478,6 +1480,20 @@ export class WebGPUTextureContext implements ITextureContext {
         }
         internalRT._getCacheInfo();
         return internalRT;
+    }
+
+    /** Records mip updates after the render pass (including MSAA resolve) has ended. */
+    encodeRenderTargetMipmaps(renderTarget: WebGPUInternalRT, encoder: GPUCommandEncoder): void {
+        if (!renderTarget || !renderTarget._generateMipmap) return;
+        const textures = renderTarget._samples > 1 ? renderTarget._texturesResolve : renderTarget._textures;
+        for (const texture of textures) {
+            const resource = texture.resource;
+            if (texture.mipmap && texture.baseMipmapLevel === 0 && resource.mipLevelCount > 1
+                && resource.sampleCount === 1 && resource.dimension === '2d'
+                && this._canGenerateMipmapByFormat(texture.format)) {
+                encodeMipmaps(this._engine.getDevice(), encoder, resource);
+            }
+        }
     }
 
     createScreenRenderTargetInternal(width: number, height: number, colorFormat: RenderTargetFormat, sRGB: boolean): InternalRenderTarget {
@@ -1573,6 +1589,7 @@ export class WebGPUTextureContext implements ITextureContext {
         const dstDepthRes = dest._depthTexture ? dest._depthTexture.resource : null;
         const dstDepthFormat = dest._depthTexture ? dest._depthTexture._webGPUFormat as unknown as GPUTextureFormat : null;
 
+        const encoder = device.createCommandEncoder({ label: 'blitFramebuffer encoder' });
         blitFramebuffer(
             device,
             srcColorTex.resource,
@@ -1583,8 +1600,11 @@ export class WebGPUTextureContext implements ITextureContext {
             dstDepthFormat,
             srcColorTex.width,
             srcColorTex.height,
-            invertY
+            invertY,
+            encoder
         );
+        this.encodeRenderTargetMipmaps(dest, encoder);
+        device.queue.submit([encoder.finish()]);
     }
 
     createRenderTargetArrayInternal(width: number, height: number, depth: number, colorFormat: RenderTargetFormat, depthStencilFormat: RenderTargetFormat, generateMipmap: boolean, sRGB: boolean, multiSamples: number): InternalRenderTarget {

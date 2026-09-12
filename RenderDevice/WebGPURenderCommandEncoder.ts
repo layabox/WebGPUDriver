@@ -5,6 +5,8 @@ import { WebGPUBuffer } from "./WebGPUBuffer";
 import { WebGPURenderEngine } from "./WebGPURenderEngine";
 import { WebGPURenderGeometry } from "./WebGPURenderGeometry";
 import { WebGPUVertexBuffer } from "./WebGPUVertexBuffer";
+import { WebGPUInternalRT } from "./WebGPUInternalRT";
+import { WebGPUTextureContext } from "./WebGPUTextureContext";
 
 export interface IGPURenderEncoder extends GPUObjectBase,
     GPUCommandsMixin,
@@ -308,6 +310,7 @@ export class WebGPURenderCommandEncoder extends WebGPURenderEncoder {
     private _device: GPUDevice;
     encoder: GPURenderPassEncoder;//渲染通道编码器
     private _commandEncoder: GPUCommandEncoder;
+    private _renderTarget: WebGPUInternalRT;
 
     renderPassDesc: GPURenderPassDescriptor;
 
@@ -317,10 +320,11 @@ export class WebGPURenderCommandEncoder extends WebGPURenderEncoder {
         this._device = this._engine.getDevice();
     }
 
-    startRender(renderPassDesc: GPURenderPassDescriptor) {
+    startRender(renderPassDesc: GPURenderPassDescriptor, renderTarget?: WebGPUInternalRT) {
         this._commandEncoder = this._device.createCommandEncoder();
         this.encoder = this._commandEncoder.beginRenderPass(renderPassDesc);
         this.renderPassDesc = renderPassDesc;
+        this._renderTarget = renderTarget;
     }
 
     setViewport(x: number, y: number, width: number, height: number, minDepth: number, maxDepth: number) {
@@ -337,6 +341,10 @@ export class WebGPURenderCommandEncoder extends WebGPURenderEncoder {
 
     end() {
         this.encoder.end();
+        // Keep rendering, resolve and mip generation in the same submission.
+        // Capture the target at pass start, before a context can switch targets.
+        (this._engine.getTextureContext() as WebGPUTextureContext).encodeRenderTargetMipmaps(this._renderTarget, this._commandEncoder);
+        this._renderTarget = null;
     }
 
     finish() {

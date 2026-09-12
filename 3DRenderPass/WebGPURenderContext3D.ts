@@ -348,7 +348,7 @@ export class WebGPURenderContext3D implements IRenderContext3D {
     private _start(viewPortAndScissor: boolean = true) {
         const renderPassDesc: GPURenderPassDescriptor
             = WebGPURenderPassHelper.getDescriptor(this.destRT, this._clearFlag, this._clearColor, this._clearDepth, this._clearStencil);
-        this._renderCommand.startRender(renderPassDesc);
+        this._renderCommand.startRender(renderPassDesc, this.destRT);
         this._clearFlag = RenderClearFlag.Nothing;
         if (viewPortAndScissor) {
             if (this._viewPort) {
