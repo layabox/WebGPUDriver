@@ -12,6 +12,7 @@ import { WebGPURenderEngine } from "./WebGPURenderEngine";
 import { WebGPUSampler, WebGPUSamplerParams } from "./WebGPUSampler";
 import { WebGPUShaderData } from "./WebGPUShaderData";
 import { WebGPUTextureFormat } from "./WebGPUTextureContext";
+import { numMipLevels } from "./Utils/Mipmap";
 
 export class WebGPUInternalTex implements InternalTexture {
     static _idCounter: number = 0;
@@ -48,8 +49,26 @@ export class WebGPUInternalTex implements InternalTexture {
     isPotSize: boolean;
     mipmap: boolean;
     mipmapCount: number;
-    baseMipmapLevel: number;
-    maxMipmapLevel: number;
+    private _baseMipmapLevel: number;
+    get baseMipmapLevel(): number {
+        return this._baseMipmapLevel;
+    }
+    set baseMipmapLevel(value: number) {
+        if (this._baseMipmapLevel !== value) {
+            this._baseMipmapLevel = value;
+            this._invalidateMipmapViews();
+        }
+    }
+    private _maxMipmapLevel: number;
+    get maxMipmapLevel(): number {
+        return this._maxMipmapLevel;
+    }
+    set maxMipmapLevel(value: number) {
+        if (this._maxMipmapLevel !== value) {
+            this._maxMipmapLevel = value;
+            this._invalidateMipmapViews();
+        }
+    }
     useSRGBLoad: boolean;
     gammaCorrection: number;
     multiSamplers: number;
@@ -76,6 +95,16 @@ export class WebGPUInternalTex implements InternalTexture {
         this.shaderDatas.forEach((value, key) => {
             key.bindGroupUpdateTex(value, this);
         });
+    }
+
+    private _invalidateMipmapViews() {
+        this.samplerView = null;
+        this.attachmentView = null;
+        if (this._resource) {
+            // Precomputed mip chains can expose fewer levels than the allocation.
+            this.resourceVersion++;
+            this._onStateChange();
+        }
     }
 
     //sampler 
@@ -220,8 +249,8 @@ export class WebGPUInternalTex implements InternalTexture {
             this.isPotSize = this.isPotSize && _isPot(this.depth);
         }
 
-        this.mipmap = mipmap && this.isPotSize;
-        this.mipmapCount = this.mipmap ? Math.max(Math.ceil(Math.log2(width)) + 1, Math.ceil(Math.log2(height)) + 1) : 1;
+        this.mipmap = mipmap && multiSamples === 1;
+        this.mipmapCount = this.mipmap ? numMipLevels([width, height, depth], dimension === TextureDimension.Tex3D ? '3d' : '2d') : 1;
         this.maxMipmapLevel = this.mipmapCount - 1;
         this.baseMipmapLevel = 0;
         this.useSRGBLoad = useSRGBLoader;

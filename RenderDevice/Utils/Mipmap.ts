@@ -59,32 +59,32 @@ function getMipmapGenerationWGSL(textureBindingViewDimension: GPUTextureViewDime
     switch (textureBindingViewDimension) {
         case '2d':
             textureSnippet = 'texture_2d<f32>';
-            sampleSnippet = 'textureSample(ourTexture, ourSampler, fsInput.texcoord)';
+            sampleSnippet = 'textureSampleLevel(ourTexture, ourSampler, uv, 0.0)';
             break;
         case '2d-array':
             textureSnippet = 'texture_2d_array<f32>';
             sampleSnippet = `
-          textureSample(
+          textureSampleLevel(
               ourTexture,
               ourSampler,
-              fsInput.texcoord,
-              fsInput.layer)`;
+              uv,
+              layer, 0.0)`;
             break;
         case 'cube':
             textureSnippet = 'texture_cube<f32>';
             sampleSnippet = `
-          textureSample(
+          textureSampleLevel(
               ourTexture,
               ourSampler,
-              faceMat[fsInput.layer] * vec3f(fract(fsInput.texcoord), 1))`;
+              faceMat[layer] * vec3f(fract(uv), 1), 0.0)`;
             break;
         case 'cube-array':
             textureSnippet = 'texture_cube_array<f32>';
             sampleSnippet = `
-          textureSample(
+          textureSampleLevel(
               ourTexture,
               ourSampler,
-              faceMat[fsInput.layer % 6u] * vec3f(fract(fsInput.texcoord), 1), fsInput.layer / 6u)`;
+              faceMat[layer % 6u] * vec3f(fract(uv), 1), layer / 6u, 0.0)`;
             break;
         default:
             throw new Error(`unsupported view: ${textureBindingViewDimension}`);
@@ -125,20 +125,49 @@ function getMipmapGenerationWGSL(textureBindingViewDimension: GPUTextureViewDime
         @group(0) @binding(0) var ourSampler: sampler;
         @group(0) @binding(1) var ourTexture: ${textureSnippet};
 
-        @fragment fn fs(fsInput: VSOutput) -> @location(0) vec4f {
+        fn sampleAt(uv: vec2f, layer: u32) -> vec4f {
           return ${sampleSnippet};
+        }
+
+        @fragment fn fs(fsInput: VSOutput) -> @location(0) vec4f {
+          return sampleAt(fsInput.texcoord, fsInput.layer);
+        }
+
+        // Floor-halving an odd axis covers up to three source texels per pixel.
+        // Weight their overlap so the last row/column contributes to the mip.
+        // Sampling texel centers retains the format's sRGB decode/encode behavior.
+        @fragment fn fsArea(fsInput: VSOutput) -> @location(0) vec4f {
+          let sourceSize = vec2f(textureDimensions(ourTexture, 0));
+          let targetSize = max(floor(sourceSize * 0.5), vec2f(1.0));
+          let pixel = floor(fsInput.position.xy);
+          let start = pixel * sourceSize / targetSize;
+          let end = (pixel + 1.0) * sourceSize / targetSize;
+          let origin = floor(start);
+          var color = vec4f(0.0);
+          for (var y = 0; y < 3; y++) {
+            for (var x = 0; x < 3; x++) {
+              let texel = origin + vec2f(f32(x), f32(y));
+              let overlap = max(vec2f(0.0), min(end, texel + 1.0) - max(start, texel));
+              let weight = overlap.x * overlap.y;
+              if (weight > 0.0) {
+                color += sampleAt((texel + 0.5) / sourceSize, fsInput.layer) * weight;
+              }
+            }
+          }
+          let area = end - start;
+          return color / (area.x * area.y);
         }
       `;
 }
 
 interface MipmapPassInfo {
+    pipeline: GPURenderPipeline;
     descriptor: GPURenderPassDescriptor;
     bindGroup: GPUBindGroup;
     layer: number;
 }
 
 interface MipmapTextureInfo {
-    pipeline: GPURenderPipeline;
     passes: MipmapPassInfo[];
 }
 
@@ -191,7 +220,7 @@ export function encodeMipmaps(
     const info = getMipmapTextureInfo(device, texture, dimension);
     for (const step of info.passes) {
         const pass = encoder.beginRenderPass(step.descriptor);
-        pass.setPipeline(info.pipeline);
+        pass.setPipeline(step.pipeline);
         pass.setBindGroup(0, step.bindGroup);
         // firstInstance supplies a stable layer index without queue.writeBuffer.
         pass.draw(3, 1, 0, step.layer);
@@ -232,27 +261,23 @@ function getMipmapTextureInfo(
         moduleByViewType.set(textureBindingViewDimension, module);
     }
 
-    const id = `${texture.format}.${textureBindingViewDimension}`;
-
-    let pipeline = pipelineByFormatAndView.get(id);
-    if (!pipeline) {
-        pipeline = device.createRenderPipeline({
-            label: `mipLevelGenerator for ${textureBindingViewDimension}`,
-            layout: 'auto',
-            vertex: {
-                module,
-                entryPoint: 'vs',
-            },
-            fragment: {
-                module,
-                entryPoint: 'fs',
-                targets: [{ format: texture.format }],
-            },
-        });
-        pipelineByFormatAndView.set(id, pipeline);
-    }
-    const layout = pipeline.getBindGroupLayout(0);
-    const info: MipmapTextureInfo = { pipeline, passes: [] };
+    const shaderModule = module;
+    const getPipeline = (areaFilter: boolean): GPURenderPipeline => {
+        const entryPoint = areaFilter ? 'fsArea' : 'fs';
+        const id = `${texture.format}.${textureBindingViewDimension}.${entryPoint}`;
+        let pipeline = pipelineByFormatAndView.get(id);
+        if (!pipeline) {
+            pipeline = device.createRenderPipeline({
+                label: `mipLevelGenerator for ${id}`,
+                layout: 'auto',
+                vertex: { module: shaderModule, entryPoint: 'vs' },
+                fragment: { module: shaderModule, entryPoint, targets: [{ format: texture.format }] },
+            });
+            pipelineByFormatAndView.set(id, pipeline);
+        }
+        return pipeline;
+    };
+    const info: MipmapTextureInfo = { passes: [] };
     // For ordinary 2D textures, each mip view serves both as the previous pass's
     // attachment and the next pass's sampled view.
     const views = new Map<string, GPUTextureView>();
@@ -273,6 +298,12 @@ function getMipmapTextureInfo(
         return view;
     };
     for (let baseMipLevel = 1; baseMipLevel < texture.mipLevelCount; baseMipLevel++) {
+        const sourceWidth = Math.max(1, texture.width >> (baseMipLevel - 1));
+        const sourceHeight = Math.max(1, texture.height >> (baseMipLevel - 1));
+        // Exact halves (including 1xN tails) need only one bilinear sample.
+        const pipeline = getPipeline((sourceWidth > 1 && sourceWidth % 2 !== 0)
+            || (sourceHeight > 1 && sourceHeight % 2 !== 0));
+        const layout = pipeline.getBindGroupLayout(0);
         for (let baseArrayLayer = 0; baseArrayLayer < texture.depthOrArrayLayers; baseArrayLayer++) {
             const sourceLayer = textureBindingViewDimension === '2d' ? baseArrayLayer : -1;
             const key = `${baseMipLevel}.${sourceLayer}`;
@@ -299,7 +330,7 @@ function getMipmapTextureInfo(
                 ],
             };
 
-            info.passes.push({ descriptor, bindGroup, layer: baseArrayLayer });
+            info.passes.push({ pipeline, descriptor, bindGroup, layer: baseArrayLayer });
         }
     }
     textureInfos.set(textureBindingViewDimension, info);
