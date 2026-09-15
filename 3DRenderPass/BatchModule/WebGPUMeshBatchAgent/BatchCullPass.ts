@@ -90,7 +90,7 @@ export class BatchCullPass {
 
     private _cullPlaneData: Float32Array;
     private _cullPlaneData_Uint32: Uint32Array;
-    private maxCullPlane: number = 6;//1个相机 + 4个方向光级联 + 1个聚光灯裁剪视锥
+    private maxCullPlane: number = 5;
     static TotleCullNeedV4Count: number = 6 * 8;//6个plane  1个v4 position  1个v4 uint RenderLayer  所以是8个Vec4  总共六个裁剪视锥
     static oneCullNeedFloatCount: number = 4 * 8;
     //compute Compute data
@@ -347,7 +347,7 @@ export class BatchCullPass {
 
     private _configStructDataOffset() {
         //cull
-        this._wholeCullStride = 12; //bounds 8 float，layer shadowCast 2 uint32 ,2Uint32 null
+        this._wholeCullStride = 12; // bounds 8 floats; layer, castShadow, visibalRangeBit, reserved uints
 
         //instance
         this._worldParamsOffset = 20;
@@ -395,7 +395,7 @@ export class BatchCullPass {
                 visibalMax = node.visibalMax;
             } else {
                 visibalMin = 0;
-                visibalMax = 4000000;
+                visibalMax = 0; // Unused when visibalRangeBit is zero; do not impose a distance cap.
             }
             nodeData = node.customData;
             let cullPassIndex = nodeData.cullPassIndex;
@@ -415,6 +415,7 @@ export class BatchCullPass {
             this.buffer_CullNodes[cullDataIndex + 7] = visibalMax;
             this.buffer_CullNodes_uint32[cullDataIndex + 8] = node.layer;
             this.buffer_CullNodes_uint32[cullDataIndex + 9] = node.castShadow ? 1 : 0;
+            this.buffer_CullNodes_uint32[cullDataIndex + 10] = node.visibalRangeBit;
 
             //instanceData update
             let instanceIndex = cullPassIndex * this._wholeInsStride;

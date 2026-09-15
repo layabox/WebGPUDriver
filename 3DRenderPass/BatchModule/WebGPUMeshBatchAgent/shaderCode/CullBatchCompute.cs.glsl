@@ -19,7 +19,7 @@ struct oneCull {
 struct insCullData {
     vec4 min; // x,y,z 表示min, w 是距离最小值,小于w裁剪失败
     vec4 max; // x,y,z 表示max, w 是距离最大值,大于w裁剪失败
-    uvec4 layer_CastShadow_other; // x renderLayer y castShadow z null w null
+    uvec4 layer_CastShadow_other; // x renderLayer y castShadow z visibalRangeBit w reserved
 };
 
 // ------------------------------------------------------------------
@@ -97,12 +97,13 @@ float keepThreeDecimals(float value)
 
 bool isRangeVisible(insCullData aabb, oneCull culldata)
 {
-    if (culldata.otherData.y < 1u) {
-        // shadow 不判断range  不需要判断Range的时候不用判断Range LOD
+    if (culldata.otherData.y < 1u || aabb.layer_CastShadow_other.z == 0u) {
+        // Skip range checks when the pass or this render node has no distance restriction.
         return true;
     }
     float dis = (distance_point_to_aabb(culldata.cullPos.xyz, aabb.min.xyz, aabb.max.xyz));
-    return dis >= aabb.min.w && dis <= aabb.max.w;
+    // Match the CPU batch-culling interval, including LOD range boundaries.
+    return dis > aabb.min.w && dis < aabb.max.w;
 }
 
 bool isAABBVisible(insCullData aabb, oneCull cullData)
