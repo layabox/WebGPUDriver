@@ -12,6 +12,10 @@ import { WebGPUUniformBufferBase } from "./WebGPUUniform/WebGPUUniformBufferBase
 
 const empthArray: string[] = [];
 
+const _scratchTex: WebGPUInternalTex[] = [];
+const _scratchVer: number[] = [];
+let _scratchN = 0;
+
 export class WebGPUBindGroupLayoutInfo {
 
     private static _idCounter: number = 0;
@@ -48,8 +52,18 @@ export class WebGPUBindGroup {
 
     gpuRS: GPUBindGroup;
 
+    texRefs: { tex: WebGPUInternalTex, ver: number }[] = [];
+
     constructor(info: WebGPUBindGroupLayoutInfo) {
         this.info = info;
+    }
+
+    isValid(): boolean {
+        for (let i = 0; i < this.texRefs.length; i++) {
+            if (this.texRefs[i].tex.resourceVersion !== this.texRefs[i].ver)
+                return false;
+        }
+        return true;
     }
 
 }
@@ -251,6 +265,8 @@ export class WebGPUBindGroupCache {
 
         let entries: GPUBindGroupEntry[] = [];
 
+        _scratchN = 0;
+
         let tempTex: Map<number, WebGPUInternalTex> = new Map();
 
         info.entries.forEach((layoutEntry, index) => {
@@ -275,15 +291,22 @@ export class WebGPUBindGroupCache {
                 entries.push(entry);
             }
             else if (layoutEntry.texture) {
-                let texture = value as WebGPUInternalTex;
+                const origTex = value as WebGPUInternalTex;
+                let texture = origTex;
 
-                if (!texture) {
+                if (!texture || !texture.resource) {
                     texture = getDefaultTexture(layoutEntry.texture);
                     tempTex.set(propertyID, texture);
                 }
                 let textureView = texture.getTextureView();
 
                 cacheKey += `_${texture.globalId}`;
+
+                if (origTex) {
+                    _scratchTex[_scratchN] = origTex;
+                    _scratchVer[_scratchN] = origTex.resourceVersion;
+                    _scratchN++;
+                }
 
                 let entry: GPUBindGroupEntry = {
                     binding: layoutEntry.binding,
@@ -315,6 +338,12 @@ export class WebGPUBindGroupCache {
 
                 cacheKey += `_${texture.globalId}`;
 
+                if (texture) {
+                    _scratchTex[_scratchN] = texture;
+                    _scratchVer[_scratchN] = texture.resourceVersion;
+                    _scratchN++;
+                }
+
                 let entry: GPUBindGroupEntry = {
                     binding: layoutEntry.binding,
                     resource: texture.getTextureView()
@@ -329,7 +358,9 @@ export class WebGPUBindGroupCache {
         tempTex.clear();
 
         if (this.bindGroupCache.has(cacheKey)) {
-            return this.bindGroupCache.get(cacheKey);
+            const cached = this.bindGroupCache.get(cacheKey);
+            if (cached.isValid())
+                return cached;
         }
 
         let descriptor: GPUBindGroupDescriptor = {
@@ -344,6 +375,10 @@ export class WebGPUBindGroupCache {
         let res = new WebGPUBindGroup(info);
         res.gpuRS = bindGroup;
         res.layout = layout;
+        const refs: { tex: WebGPUInternalTex, ver: number }[] = [];
+        for (let i = 0; i < _scratchN; i++)
+            refs.push({ tex: _scratchTex[i], ver: _scratchVer[i] });
+        res.texRefs = refs;
 
         this.bindGroupCache.set(cacheKey, res);
 
@@ -366,10 +401,10 @@ function getDefaultTexture(layout: GPUTextureBindingLayout) {
         case "1d":
             return null;
         case "2d":
-            return Texture2D.whiteTexture._texture as WebGPUInternalTex;
+            return Texture2D.whiteTexture?._texture as WebGPUInternalTex;
         case "2d-array":
         case "cube":
-            return TextureCube.whiteTexture._texture as WebGPUInternalTex;
+            return TextureCube.whiteTexture?._texture as WebGPUInternalTex;
         case "cube-array":
         case "3d":
         default:

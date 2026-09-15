@@ -22,6 +22,7 @@ export class WebGPUInternalTex implements InternalTexture {
         return this._resource;
     }
     public set resource(value: GPUTexture) {
+        const isSwap = !!this._resource && this._resource !== value;
         if (!this._resource) {
             LayaGL.statAgent.recordCountData(this._statistics_RC_TextureX, 1);
             LayaGL.statAgent.recordCountData(StatElement.C_AllTexture, 1);
@@ -32,6 +33,12 @@ export class WebGPUInternalTex implements InternalTexture {
         this.attachmentView = null;
 
         this.getTextureView();
+
+        if (isSwap) {
+            this.resourceVersion++;
+            if (this.shaderDatas.size > 0)
+                this._onStateChange();
+        }
     }
     dimension: TextureDimension;
     width: number;
@@ -76,6 +83,8 @@ export class WebGPUInternalTex implements InternalTexture {
     globalId: number = WebGPUInternalTex._idCounter++;
     objectName: string = 'WebGPUInternalTex';
 
+    resourceVersion: number = 0;
+
     /** @internal */
     shaderDatas: Map<WebGPUShaderData, number> = new Map();
 
@@ -90,6 +99,7 @@ export class WebGPUInternalTex implements InternalTexture {
         this.attachmentView = null;
         if (this._resource) {
             // Precomputed mip chains can expose fewer levels than the allocation.
+            this.resourceVersion++;
             this._onStateChange();
         }
     }
@@ -407,10 +417,17 @@ export class WebGPUInternalTex implements InternalTexture {
 
     dispose(): void {
         //TODO好像需要延迟删除
+        const resource = this._resource;
         this.gpuMemory = 0;
 
-        this.resource.destroy(); //如果有报错，就需要采取延迟删除措施
-        LayaGL.statAgent.recordCountData(this._statistics_RC_TextureX, -1);
-        LayaGL.statAgent.recordCountData(StatElement.C_AllTexture, -1);
+        if (resource) {
+            resource.destroy(); //如果有报错，就需要采取延迟删除措施
+            LayaGL.statAgent.recordCountData(this._statistics_RC_TextureX, -1);
+            LayaGL.statAgent.recordCountData(StatElement.C_AllTexture, -1);
+            this._resource = null;
+            this.resourceVersion++;
+            if (this.shaderDatas.size > 0)
+                this._onStateChange();
+        }
     }
 }
