@@ -52,6 +52,8 @@ export class WebGPURenderElement3D implements IRenderElement3D, IRenderPipelineI
 
     materialRenderQueue: number;
 
+    sortIndex: number = 0;
+
     materialId: number;
 
     transform: Transform3D;
