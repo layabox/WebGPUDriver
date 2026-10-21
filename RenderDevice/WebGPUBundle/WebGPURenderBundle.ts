@@ -20,9 +20,13 @@ export class WebGPURenderBundle extends WebGPURenderEncoder {
             let desc: GPURenderBundleEncoderDescriptor = {
                 colorFormats: []
             };
-            const colorFormats = desc.colorFormats as GPUTextureFormat[];
+            const colorFormats = desc.colorFormats as (GPUTextureFormat | null)[];
             colorFormats.length = rt._textures.length;
             for (let i = 0, len = rt._textures.length; i < len; i++) {
+                if (!rt._textures[i]) {
+                    colorFormats[i] = null;
+                    continue;
+                }
                 if (rt._textures[0]._webGPUFormat === 'depth16unorm'
                     || rt._textures[0]._webGPUFormat === 'depth24plus-stencil8'
                     || rt._textures[0]._webGPUFormat === 'depth32float') {

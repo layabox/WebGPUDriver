@@ -10,7 +10,7 @@ import { Browser } from "../../../utils/Browser";
 import { FastSinglelist } from "../../../utils/SingletonList";
 import { Stat } from "../../../utils/Stat";
 import { IRenderContext3D, PipelineMode } from "../../DriverDesign/3DRenderPass/I3DRenderPass";
-import { IRenderCMD } from "../../DriverDesign/RenderDevice/IRenderCMD";
+import { IRenderCMD, RenderCMDType } from "../../DriverDesign/RenderDevice/IRenderCMD";
 import { WebCameraNodeData, WebSceneNodeData } from "../../RenderModuleData/WebModuleData/3D/WebModuleData";
 import { WebDefineDatas } from "../../RenderModuleData/WebModuleData/WebDefineDatas";
 import { WebGPUBindGroup, WebGPUBindGroupCache } from "../RenderDevice/WebGPUBindGroupCache";
@@ -65,12 +65,20 @@ export class WebGPURenderContext3D implements IRenderContext3D {
     private _clearFlag: number;
 
     private _clearColor: Color = Color.BLACK.clone();
+    private _clearColorValues: (Color | null)[] = null;
+    private _clearColorValuesCache: (Color | null)[];
+    // Retain per-slot Color objects across null entries and smaller target layouts.
+    private _clearColorValuePool: Color[];
 
     private _clearDepth: number;
 
     private _clearStencil: number;
 
     private _needStart: boolean = true;
+
+    // Only explicit target commands are flushed at command-buffer boundaries.
+    // Camera/pass clears retain their existing scheduling.
+    private _commandClearPending: boolean = false;
 
     private _blitFrameCount: number = 0; //渲染到屏幕时的帧序号,如果是帧刚开始，便清处上一帧数据
 
@@ -101,6 +109,8 @@ export class WebGPURenderContext3D implements IRenderContext3D {
     device: GPUDevice; //GPU设备
 
     destRT: WebGPUInternalRT; //渲染目标
+    /** Internal MRT shader variant; ordinary RTs keep their existing shader path. */
+    get _mrtColorAttachmentCount(): number { return this.destRT?.colorFormats?.length || 0; }
 
     get sceneData(): WebGPUShaderData {
         return this._sceneData;
@@ -232,7 +242,7 @@ export class WebGPURenderContext3D implements IRenderContext3D {
     }
 
     private _getSceneCameraCacheKey() {
-        let key: string = `${(this.sceneData && this.sceneData._id) ? this.sceneData._id : -1} + ${this.cameraData ? this.cameraData._id : -1}+${this._pipelineMode}+${this.destRT == WebGPURenderEngine._instance._screenRT ? 0 : 1}`;
+        let key: string = `${(this.sceneData && this.sceneData._id) ? this.sceneData._id : -1} + ${this.cameraData ? this.cameraData._id : -1}+${this._pipelineMode}+${this.destRT == WebGPURenderEngine._instance._screenRT ? 0 : 1}+${this._mrtColorAttachmentCount}`;
         this._curRenderGlobalKey = this.globalComkeyToID(key);
         let pipelineLayout = this._getRenderPipeLine();
         if (!this._globalRendercacheInfoMap.has(this._curRenderGlobalKey)) {
@@ -336,6 +346,7 @@ export class WebGPURenderContext3D implements IRenderContext3D {
                 engine.hasScreenCleared = true; //标记屏幕已清除
             }
             Color.BLACK.cloneTo(this._clearColor);
+            this._clearColorValues = null;
             this._blitFrameCount = Laya.timer.currFrame;
             this._blitScreen = true;
         } else this._blitScreen = false;
@@ -347,9 +358,11 @@ export class WebGPURenderContext3D implements IRenderContext3D {
      */
     private _start(viewPortAndScissor: boolean = true) {
         const renderPassDesc: GPURenderPassDescriptor
-            = WebGPURenderPassHelper.getDescriptor(this.destRT, this._clearFlag, this._clearColor, this._clearDepth, this._clearStencil);
+            = WebGPURenderPassHelper.getDescriptor(this.destRT, this._clearFlag, this._clearColor, this._clearDepth, this._clearStencil, this._clearColorValues);
         this._renderCommand.startRender(renderPassDesc, this.destRT);
         this._clearFlag = RenderClearFlag.Nothing;
+        this._clearColorValues = null;
+        this._commandClearPending = false;
         if (viewPortAndScissor) {
             if (this._viewPort) {
                 this._viewPort.y = this._viewPort.y | 0; //有时候会传进来小数
@@ -383,7 +396,11 @@ export class WebGPURenderContext3D implements IRenderContext3D {
      */
     setRenderTarget(rt: WebGPUInternalRT, clearFlag: RenderClearFlag): void {
         if (rt !== this.destRT) {
+            // Preserve a clear-only target before a target command or Blit replaces it.
+            // null -> screen RT is just resolution of the implicit target, not a switch.
+            if (this.destRT) this._flushCommandClear();
             this._clearFlag = clearFlag;
+            this._clearColorValues = null;
             this.destRT = rt;
             this._needStart = true;
         }
@@ -446,7 +463,24 @@ export class WebGPURenderContext3D implements IRenderContext3D {
      * @param depth 
      * @param stencil 
      */
-    setClearData(flag: number, color: Color, depth: number, stencil: number): number {
+    setClearData(flag: number, color: Color, depth: number, stencil: number, colorValues?: readonly (Color | null)[]): number {
+        // A depth-only clear or load on the same target must preserve pending color values.
+        if (!this.rtNeedClear || (flag & RenderClearFlag.Color)) {
+            if ((flag & RenderClearFlag.Color) && colorValues) {
+                const values = this._clearColorValuesCache ||= [];
+                const colors = this._clearColorValuePool ||= [];
+                values.length = colorValues.length;
+                for (let i = 0; i < colorValues.length; i++) {
+                    const value = colorValues[i];
+                    if (value) {
+                        const snapshot = colors[i] ||= new Color();
+                        value.cloneTo(snapshot);
+                        values[i] = snapshot;
+                    } else values[i] = null;
+                }
+                this._clearColorValues = values;
+            } else this._clearColorValues = null;
+        }
         if (this.rtNeedClear) {
             if (flag & RenderClearFlag.Color) {
                 this._clearFlag |= RenderClearFlag.Color;
@@ -555,9 +589,8 @@ export class WebGPURenderContext3D implements IRenderContext3D {
      * @param cmds 
      */
     runCMDList(cmds: IRenderCMD[]): void {
-        cmds.forEach((cmd, index) => {
-            cmd.apply(this)
-        });
+        cmds.forEach(cmd => this._applyCommand(cmd));
+        this._flushCommandClear();
     }
 
     /**
@@ -565,7 +598,39 @@ export class WebGPURenderContext3D implements IRenderContext3D {
      * @param cmd 
      */
     runOneCMD(cmd: IRenderCMD): void {
+        this._applyCommand(cmd);
+        // A standalone command must finish before its owner can be recovered.
+        this._flushCommandClear();
+    }
+
+    private _applyCommand(cmd: IRenderCMD): void {
+        switch (cmd.type) {
+            case RenderCMDType.DrawNode:
+            case RenderCMDType.DrawElement:
+            case RenderCMDType.Blit:
+            case RenderCMDType.ChangeData:
+            case RenderCMDType.ChangeShaderDefine:
+            case RenderCMDType.ChangeViewPort:
+                break;
+            case RenderCMDType.ChangeRenderTarget:
+                // 下一条目标设置必须看到前一次清除结果，即使仍绑定同一目标。
+                this._flushCommandClear();
+                break;
+            default:
+                // Compute/custom commands may consume the target without a raster draw.
+                this._flushCommandClear();
+                break;
+        }
         cmd.apply(this);
+        if (cmd.type === RenderCMDType.ChangeRenderTarget)
+            this._commandClearPending = this.rtNeedClear && this._clearFlag !== RenderClearFlag.Nothing;
+    }
+
+    private _flushCommandClear(): void {
+        if (!this._commandClearPending) return;
+        this._commandClearPending = false;
+        this._setScreenRT();
+        this.clearRenderTarget();
     }
 
     /**
@@ -574,6 +639,7 @@ export class WebGPURenderContext3D implements IRenderContext3D {
     clearRenderTarget() {
         this._start(false);
         this._submit();
+        this.rtNeedClear = false;
     }
 
 

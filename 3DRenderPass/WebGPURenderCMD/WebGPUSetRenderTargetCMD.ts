@@ -39,6 +39,7 @@ export class WebGPUSetRenderTargetCMD extends SetRenderTargetCMD {
 
     set clearColorValue(value: Color) {
         value.cloneTo(this._clearColorValue);
+        this._clearColorValues = null;
     }
 
     get clearDepthValue(): number {
@@ -65,7 +66,8 @@ export class WebGPUSetRenderTargetCMD extends SetRenderTargetCMD {
 
     apply(context: WebGPURenderContext3D): void {
         context.setRenderTarget(this.rt, RenderClearFlag.Nothing);
-        context.setClearData(this.clearFlag, this.clearColorValue, this.clearDepthValue, this.clearStencilValue);
+        // The context merges this clear into the next draw, or flushes it at a command boundary.
+        context.setClearData(this.clearFlag, this.clearColorValue, this.clearDepthValue, this.clearStencilValue, this.clearColorValues);
 
         if (this.rt) {
             viewport.set(0, 0, this.rt._textures[0].width, this.rt._textures[0].height);

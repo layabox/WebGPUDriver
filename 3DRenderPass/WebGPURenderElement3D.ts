@@ -214,7 +214,7 @@ export class WebGPURenderElement3D implements IRenderElement3D, IRenderPipelineI
             pass.moduleData.attributeLocations = attributeLocations;
             // 每次重新获取comDef，确保每个pass都有完整的宏定义
             let comDef = this._getShaderInstanceDefines(context);
-            var shaderIns = pass.withCompile(comDef, false) as WebGPUShaderInstance;
+            var shaderIns = pass.withCompile(comDef, false, context._mrtColorAttachmentCount) as WebGPUShaderInstance;
             if (this._drawCacheArray[renderCount]) {
                 let oneInfo = this._drawCacheArray[renderCount];
                 if (oneInfo.shaderInstance != shaderIns) {

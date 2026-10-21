@@ -22,6 +22,8 @@ export class WebGPUCapable {
         this._capabilityMap.set(RenderCapable.Texture_anisotropic, true);
         this._capabilityMap.set(RenderCapable.RenderTextureFormat_R16G16B16A16, true);
         this._capabilityMap.set(RenderCapable.RenderTextureFormat_Depth, true);
+        this._capabilityMap.set(RenderCapable.RenderTextureFormat_R16, true);
+        this._capabilityMap.set(RenderCapable.RenderTextureFormat_R16G16, true);
         this._capabilityMap.set(RenderCapable.RenderTextureFormat_ShadowMap, true);
         this._capabilityMap.set(RenderCapable.Vertex_VAO, true);
         this._capabilityMap.set(RenderCapable.DrawElement_Instance, true);
@@ -44,6 +46,8 @@ export class WebGPUCapable {
         this._capabilityMap.set(RenderCapable.StorageBuffer, true);
         this._capabilityMap.set(RenderCapable.IndirectDraw, true);
         this._capabilityMap.set(RenderCapable.Texture_NPOTFull, true);
+        // Multiple color attachments are a core WebGPU capability.
+        this._capabilityMap.set(RenderCapable.MRT, true);
 
         let features = descriptor.requiredFeatures;
 

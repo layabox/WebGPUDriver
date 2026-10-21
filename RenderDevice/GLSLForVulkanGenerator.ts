@@ -2,6 +2,7 @@ import { Config3D } from "../../../../Config3D";
 import { LayaGL } from "../../../layagl/LayaGL";
 import { RenderParams } from "../../../RenderEngine/RenderEnum/RenderParams";
 import { Shader3D } from "../../../RenderEngine/RenderShader/Shader3D";
+import { ShaderMRT } from "../../../RenderEngine/RenderShader/ShaderMRT";
 import { ShaderNode } from "../../../webgl/utils/ShaderNode";
 import { UniformProperty } from "../../DriverDesign/RenderDevice/CommandUniformMap";
 import { ShaderData, ShaderDataType } from "../../DriverDesign/RenderDevice/ShaderData";
@@ -140,6 +141,9 @@ export class GLSLForVulkanGenerator {
 
         let vertexCode = vs.join('\n');
         let fragmentCode = fs.join('\n');
+        const mrtTargetCount = ShaderMRT.getTargetCount(defines);
+        const mrt = mrtTargetCount > 0 || defines.indexOf(ShaderMRT.defineName) !== -1;
+        if (mrtTargetCount) fragmentCode = ShaderMRT.prepare(fragmentCode, mrtTargetCount);
 
         // Strip storage image declarations from user source before the later
         // `uniformRegex` pass (which would silently consume them). SSBO blocks
@@ -182,8 +186,7 @@ ${vertexCode}
 
             let fs = `layout(std140, column_major) uniform;
 #define varying in
-out highp vec4 pc_fragColor;
-#define gl_FragColor pc_fragColor
+${mrt ? "" : "out highp vec4 pc_fragColor;\n#define gl_FragColor pc_fragColor"}
 #define gl_FragDepthEXT gl_FragDepth
 #define texture2D texture
 #define textureCube texture
@@ -204,6 +207,7 @@ ${fragmentCode}
             let resFS = engine.shaderCompiler.glslang.glsl300es_preprocess(fs, "fragment");
 
             if (!resFS.success) {
+                if (mrt) throw new Error(`LAYA_MRT fragment preprocessing failed: ${resFS.info_log}`);
                 console.error("fragment shader preprocess error", resFS.info_log);
             }
             fragmentCode = resFS.preprocessed_code;
@@ -222,7 +226,11 @@ ${fragmentCode}
             vsOnlyGlobalStrs += `${v}\n`;
         }
 
-        const fragmentOutStrs = fragmentOutString(fragmentCode);
+        // Extract only after GLSL preprocessing: #if defined(), includes and location macros
+        // must be resolved by the compiler, not guessed from the unexpanded source.
+        const mrtOutputs = mrt ? ShaderMRT.extract(fragmentCode, mrtTargetCount > 0) : null;
+        const fragmentOutStrs = mrtOutputs ? mrtOutputs.declarations : fragmentOutString(fragmentCode);
+        if (mrtOutputs) fragmentCode = mrtOutputs.source;
 
         let collectionUniforms = new Map<string, CollectUniform>();
 
@@ -348,7 +356,8 @@ ${fragmentCode}
         // replace texture samplers function
 
         // fragment out 
-        fragmentCode = fragmentCode.replace(vertexVaryingRegex, "");
+        // MRT outputs were extracted structurally; do not strip function out parameters.
+        if (!mrt) fragmentCode = fragmentCode.replace(vertexVaryingRegex, "");
 
         vertexCode = replaceTextureSampler(vertexCode, useTexArray);
         fragmentCode = replaceTextureSampler(fragmentCode, useTexArray);
@@ -921,7 +930,7 @@ function executeVaryings(fsSource: string, vsSource: string) {
 }
 
 function fragmentOutString(source: string) {
-    // todo mrt
+    // Legacy single-output interface. MRT declarations are extracted by ShaderMRT.
     return "layout(location = 0) out vec4 pc_fragColor;"
 }
 

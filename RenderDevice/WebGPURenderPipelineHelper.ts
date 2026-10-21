@@ -285,14 +285,18 @@ export class WebGPUDepthStencilState {
             depthCompare: stateDepthCompare,
             depthWriteEnabled: depthTestOff ? false : depthStencilParam.depthWrite,
         };
+        if (format === RenderTargetFormat.STENCIL_8) {
+            delete state.depthCompare;
+            delete state.depthWriteEnabled;
+        }
 
-        if (depthStencilParam.depthWrite && depthStencilParam.depthBias) {
+        if (format !== RenderTargetFormat.STENCIL_8 && depthStencilParam.depthWrite && depthStencilParam.depthBias) {
             state.depthBias = depthStencilParam.depthBiasConstant;
             state.depthBiasSlopeScale = depthStencilParam.depthBiasSlopeScale;
             state.depthBiasClamp = depthStencilParam.depthBiasClamp;
         }
 
-        if (depthStencilParam.stencilEnable) {
+        if (depthStencilParam.stencilEnable && (format === RenderTargetFormat.STENCIL_8 || format === RenderTargetFormat.DEPTHSTENCIL_24_8)) {
             let stateStencilCompare: GPUCompareFunction;
             let stateFailOp: GPUStencilOperation = getGPUStencilOperation(depthStencilParam.stencilOp.x);
             let stateDepthFailOp: GPUStencilOperation = getGPUStencilOperation(depthStencilParam.stencilOp.y);
@@ -466,7 +470,7 @@ export function getDepthStencilParamFromShader(shaderData: WebGPUShaderData, sha
         const stencilParam = depthStencilParam;
         const stencilTest = (renderState.stencilTest ?? data[Shader3D.STENCIL_TEST]) ?? RenderState.Default.stencilTest;
 
-        let formatHasStencil = dest.depthStencilFormat === RenderTargetFormat.STENCIL_8 || dest.depthStencilFormat === RenderTargetFormat.DEPTHSTENCIL_24_8 || dest.depthStencilFormat === RenderTargetFormat.DEPTHSTENCIL_24_Plus;
+        let formatHasStencil = dest.depthStencilFormat === RenderTargetFormat.STENCIL_8 || dest.depthStencilFormat === RenderTargetFormat.DEPTHSTENCIL_24_8;
 
         const stencilRef = renderState.stencilRef ?? data[Shader3D.STENCIL_Ref] ?? RenderState.Default.stencilRef;
         const stencilWrite: boolean = renderState.stencilWrite ?? data[Shader3D.STENCIL_WRITE] ?? RenderState.Default.stencilWrite;
@@ -507,7 +511,7 @@ export function getDepthStencilParamFromMaterial(shaderData: WebGPUShaderData, d
     depthStencilParam.depthBiasClamp = depthBiasClamp;
 
     // stencil
-    let formatHasStencil = dest.depthStencilFormat === RenderTargetFormat.STENCIL_8 || dest.depthStencilFormat === RenderTargetFormat.DEPTHSTENCIL_24_8 || dest.depthStencilFormat === RenderTargetFormat.DEPTHSTENCIL_24_Plus;
+    let formatHasStencil = dest.depthStencilFormat === RenderTargetFormat.STENCIL_8 || dest.depthStencilFormat === RenderTargetFormat.DEPTHSTENCIL_24_8;
 
     const stencilTest = data[Shader3D.STENCIL_TEST] ?? RenderState.Default.stencilTest;
     const stencilRef = data[Shader3D.STENCIL_Ref] ?? RenderState.Default.stencilRef;

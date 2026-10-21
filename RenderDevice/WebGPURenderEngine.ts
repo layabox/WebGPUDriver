@@ -188,6 +188,9 @@ export class WebGPURenderEngine extends EventDispatcher implements IRenderEngine
                 maxTextureDimension2D: al.maxTextureDimension2D,
                 maxTextureDimension3D: al.maxTextureDimension3D,
                 maxTextureArrayLayers: al.maxTextureArrayLayers,
+                // MRT 同时受附件数量和颜色输出预算限制，默认申请适配器支持的上限。
+                maxColorAttachments: al.maxColorAttachments,
+                maxColorAttachmentBytesPerSample: al.maxColorAttachmentBytesPerSample,
                 maxBufferSize: al.maxBufferSize,
                 maxStorageBufferBindingSize: al.maxStorageBufferBindingSize,
                 maxUniformBufferBindingSize: al.maxUniformBufferBindingSize,
@@ -399,6 +402,10 @@ export class WebGPURenderEngine extends EventDispatcher implements IRenderEngine
                 return 1024; //?
             case RenderParams.MaxComputeElement:
                 return this._device.limits.maxComputeWorkgroupSizeX * this._device.limits.maxComputeWorkgroupsPerDimension;
+            case RenderParams.Max_Color_Attachment_Count:
+                return this._device.limits.maxColorAttachments;
+            case RenderParams.Max_Color_Attachment_Bytes_Per_Sample:
+                return this._device.limits.maxColorAttachmentBytesPerSample;
         }
         return 0;
     }

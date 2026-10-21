@@ -1030,6 +1030,13 @@ export class WebGPUShaderData extends ShaderData {
 
         this._data = {};
 
+        // setTexture retains the public texture separately from its internal GPU handle.
+        // Detach the table first: releasing the last reference may destroy an MRT owner.
+        const textures = this._textureData;
+        this._textureData = {};
+        for (const index in textures)
+            textures[index]?._removeReference();
+
         this._uniformBuffers.forEach((buffer, name) => {
             let id = Shader3D.propertyNameToID(name);
             this._data[id] = buffer;

@@ -80,6 +80,8 @@ export class WebGPUPipelineCache {
     }
 
     getPipeline(bindGroups: Map<number, WebGPUBindGroup>, info: IRenderPipelineInfo, shaderInstance: WebGPUShaderInstance, renderTarget: WebGPUInternalRT): GPURenderPipeline {
+        if (renderTarget.destroyed)
+            throw new Error("Cannot create or reuse a pipeline for a destroyed WebGPU render target.");
         const device = WebGPURenderEngine._instance.getDevice();
 
         let layout = this.getPipelinelayout(bindGroups);
@@ -131,21 +133,20 @@ export class WebGPUPipelineCache {
             // };
             // blendState && (renderTarget._colorStates[0].blend = blendState);
         } else {
-            if (renderTarget._colorStates.length === textureNum) {
-                for (let i = renderTarget._colorStates.length - 1; i > -1; i--) {
-                    delete renderTarget._colorStates[i].blend;
-                    renderTarget._colorStates[i].format = renderTarget._textures[i]._webGPUFormat;
-                    blendState && (renderTarget._colorStates[i].blend = blendState);
+            renderTarget._colorStates.length = textureNum;
+            for (let i = 0; i < textureNum; i++) {
+                const texture = renderTarget._textures[i];
+                if (!texture) {
+                    renderTarget._colorStates[i] = null;
+                    continue;
                 }
-            } else {
-                renderTarget._colorStates.length = textureNum;
-                for (let i = 0; i < textureNum; i++) {
-                    renderTarget._colorStates[i] = {
-                        format: renderTarget._textures[i]._webGPUFormat,
-                        writeMask: GPUColorWrite.ALL,
-                    };
-                    blendState && (renderTarget._colorStates[i].blend = blendState);
-                }
+                const state = renderTarget._colorStates[i] || (renderTarget._colorStates[i] = {
+                    format: texture._webGPUFormat,
+                    writeMask: GPUColorWrite.ALL,
+                });
+                state.format = texture._webGPUFormat;
+                delete state.blend;
+                if (blendState) state.blend = blendState;
             }
         }
         descriptor.fragment.targets = renderTarget._colorStates;

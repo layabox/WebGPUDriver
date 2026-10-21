@@ -8,6 +8,7 @@ import { TextureCompareMode } from "../../../RenderEngine/RenderEnum/TextureComp
 import { TextureDimension } from "../../../RenderEngine/RenderEnum/TextureDimension";
 import { TextureFormat } from "../../../RenderEngine/RenderEnum/TextureFormat";
 import { NotImplementedError } from "../../../utils/Error";
+import { HalfFloatUtils } from "../../../utils/HalfFloatUtils";
 import { ITextureContext } from "../../DriverDesign/RenderDevice/ITextureContext";
 import { InternalRenderTarget } from "../../DriverDesign/RenderDevice/InternalRenderTarget";
 import { InternalTexture } from "../../DriverDesign/RenderDevice/InternalTexture";
@@ -265,6 +266,8 @@ export class WebGPUTextureContext implements ITextureContext {
 
     private _getGPUTexturePixelByteSize(format: TextureFormat) {
         switch (format) {
+            case TextureFormat.Alpha8:
+                return 1;
             case TextureFormat.R5G6B5:
                 return 2;
             case TextureFormat.R8G8B8:
@@ -286,6 +289,8 @@ export class WebGPUTextureContext implements ITextureContext {
 
     private _getGPURenderTexturePixelByteSize(format: RenderTargetFormat) {
         switch (format) {
+            case RenderTargetFormat.R16: return 2;
+            case RenderTargetFormat.R16G16: return 4;
             case RenderTargetFormat.R8G8B8:
                 return 3;
             case RenderTargetFormat.R8G8B8A8:
@@ -337,6 +342,9 @@ export class WebGPUTextureContext implements ITextureContext {
     private _getGPUTextureFormat(format: TextureFormat, useSRGB: boolean): WebGPUTextureFormat {
         let webgpuTextureFormat = WebGPUTextureFormat.rgba8uint;
         switch (format) {
+            case TextureFormat.Alpha8:
+                // Match WebGL2: single-channel data is sampled through .r.
+                return WebGPUTextureFormat.r8unorm;
             case TextureFormat.R5G6B5:
                 return null;
             case TextureFormat.R8G8B8://TODO
@@ -415,6 +423,8 @@ export class WebGPUTextureContext implements ITextureContext {
 
         let webgpuTextureFormat = WebGPUTextureFormat.rgba8uint;
         switch (format) {
+            case RenderTargetFormat.R16: return WebGPUTextureFormat.r16float;
+            case RenderTargetFormat.R16G16: return WebGPUTextureFormat.rg16float;
             case RenderTargetFormat.R8G8B8://TODO
             case RenderTargetFormat.R8G8B8A8:
                 if (!storage && engine._preferredFormat == WebGPUTextureFormat.bgra8unorm) {
@@ -529,6 +539,10 @@ export class WebGPUTextureContext implements ITextureContext {
             typedSize: 1
         }
         switch (format) {
+            case TextureFormat.Alpha8:
+                formatParams.channels = 1;
+                formatParams.bytesPerPixel = 1;
+                return formatParams;
             case TextureFormat.R8G8B8A8:
                 formatParams.channels = 4;
                 formatParams.bytesPerPixel = 4;
@@ -1414,6 +1428,95 @@ export class WebGPUTextureContext implements ITextureContext {
         }
     }
 
+    createMultiRenderTargetInternal(width: number, height: number, colorFormats: readonly (RenderTargetFormat | null)[], depthStencilFormat: RenderTargetFormat, color0SRGB: boolean = false): WebGPUInternalRT {
+        if (!this._engine.getCapable(RenderCapable.MRT))
+            throw new Error("WebGPU MRT is not supported by this engine.");
+        const device = this._engine.getDevice();
+        const limits = device.limits;
+        if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0
+            || width > limits.maxTextureDimension2D || height > limits.maxTextureDimension2D)
+            throw new RangeError(`MRT dimensions must be positive integers no greater than ${limits.maxTextureDimension2D}.`);
+        if (!Array.isArray(colorFormats) || colorFormats.length < 1 || colorFormats.length > limits.maxColorAttachments)
+            throw new RangeError(`MRT requires between 1 and ${limits.maxColorAttachments} color attachments.`);
+        // 数组洞统一为显式空位；主颜色沿用普通 RT，必须存在。
+        const formats = Array.from(colorFormats, format => format ?? null);
+        if (formats[0] === null)
+            throw new Error("MRT color attachment 0 must be present.");
+        // 主颜色沿用普通 RT 的 sRGB 映射，辅助附件始终保持线性数据。
+        const useSRGBExt = this._isSRGBFormat(formats[0]) || (color0SRGB && this._supportSRGB(formats[0], false));
+        const gpuFormats = Array.from(formats, (format, index) => format === null ? null : this._getGPURenderTargetFormat(format, index === 0 && color0SRGB, false));
+        this._validateMRTColorFormats(gpuFormats);
+        switch (depthStencilFormat) {
+            case RenderTargetFormat.None:
+            case RenderTargetFormat.DEPTH_16:
+            case RenderTargetFormat.DEPTH_32:
+            case RenderTargetFormat.DEPTHSTENCIL_24_8:
+            case RenderTargetFormat.DEPTHSTENCIL_24_Plus:
+            case RenderTargetFormat.STENCIL_8:
+                break;
+            default:
+                throw new Error(`Unsupported WebGPU MRT depth/stencil format: ${depthStencilFormat}.`);
+        }
+
+        const rt = new WebGPUInternalRT(formats[0], depthStencilFormat, false, false, 1, useSRGBExt, formats, device);
+        rt._textures = formats.map(() => null);
+        const allocate = (format: RenderTargetFormat, gpuFormat: WebGPUTextureFormat, depth: boolean, sRGB: boolean = false, index: number = -1): void => {
+            const tex = new WebGPUInternalTex(width, height, 1, TextureDimension.Tex2D, false, 1, sRGB, 1);
+            if (depth) rt._depthTexture = tex;
+            else rt._textures[index] = tex;
+            tex.format = format;
+            tex.statisAsRenderTexture();
+            tex.resource = device.createTexture({
+                label: depth ? 'MRT depth/stencil' : `MRT color ${index}`,
+                size: { width, height, depthOrArrayLayers: 1 },
+                dimension: '2d', format: gpuFormat, mipLevelCount: 1, sampleCount: 1,
+                usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING
+                    | (depth ? 0 : GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST)
+            });
+            tex._webGPUFormat = gpuFormat;
+            tex.gpuMemory = this._getGPURenderTextureMemorySize(width, height, gpuFormat, false, this._getGPURenderTexturePixelByteSize(format));
+            // RT 仅汇总，实际显存由各纹理计账。
+            rt.gpuMemory += tex.gpuMemory;
+        };
+        for (let i = 0; i < formats.length; i++) {
+            if (formats[i] !== null) allocate(formats[i], gpuFormats[i], false, i === 0 && useSRGBExt, i);
+        }
+        if (depthStencilFormat !== RenderTargetFormat.None)
+            allocate(depthStencilFormat, this._getGPURenderTargetFormat(depthStencilFormat, false, false), true);
+        rt._getCacheInfo();
+        return rt;
+    }
+
+    private _validateMRTColorFormats(formats: readonly (WebGPUTextureFormat | null)[]): void {
+        // 按渲染附件预算计算并对齐，RGBA8 的开销为 8，并非存储字节数 4。
+        let bytes = 0;
+        for (const format of formats) {
+            if (format === null) continue;
+            let cost: number, alignment: number;
+            switch (format) {
+                case WebGPUTextureFormat.r16float:
+                    cost = 2; alignment = 2; break;
+                case WebGPUTextureFormat.rg16float:
+                    cost = 4; alignment = 2; break;
+                case WebGPUTextureFormat.rgba8unorm:
+                case WebGPUTextureFormat.bgra8unorm:
+                case WebGPUTextureFormat.rgba8unorm_srgb:
+                case WebGPUTextureFormat.bgra8unorm_srgb:
+                    cost = 8; alignment = 1; break;
+                case WebGPUTextureFormat.rgba16float:
+                    cost = 8; alignment = 2; break;
+                case WebGPUTextureFormat.rgba32float:
+                    cost = 16; alignment = 4; break;
+                default:
+                    throw new Error(`Invalid WebGPU MRT color format: ${format}.`);
+            }
+            bytes = Math.ceil(bytes / alignment) * alignment + cost;
+        }
+        const budget = this._engine.getDevice().limits.maxColorAttachmentBytesPerSample;
+        if (bytes > budget)
+            throw new RangeError(`MRT color attachments exceed the ${budget}-byte per-sample budget.`);
+    }
+
     createRenderTargetInternal(width: number, height: number, colorFormat: RenderTargetFormat, depthStencilFormat: RenderTargetFormat, generateMipmap: boolean, sRGB: boolean, multiSamples: number, storage: boolean): InternalRenderTarget {
         generateMipmap = generateMipmap && this._canGenerateMipmapByFormat(colorFormat);
         const useSRGBExt = this._isSRGBFormat(colorFormat) || (sRGB && this._supportSRGB(colorFormat, generateMipmap));
@@ -1440,7 +1543,7 @@ export class WebGPUTextureContext implements ITextureContext {
 
         gpuColorDescriptor.label = 'renderTarget color';
         const gpuColorTexture = this._engine.getDevice().createTexture(gpuColorDescriptor);
-        const internalRT = new WebGPUInternalRT(colorFormat, depthStencilFormat, false, generateMipmap, multiSamples, useSRGBExt);
+        const internalRT = new WebGPUInternalRT(colorFormat, depthStencilFormat, false, generateMipmap, multiSamples, useSRGBExt, undefined, this._engine.getDevice());
         internalRT._textures.push(new WebGPUInternalTex(width, height, 1, TextureDimension.Tex2D, generateMipmap, multiSamples, useSRGBExt, gammaCorrection));
         internalRT._textures[0].format = colorFormat;
         internalRT._textures[0].resource = gpuColorTexture;
@@ -1487,6 +1590,7 @@ export class WebGPUTextureContext implements ITextureContext {
         if (!renderTarget || !renderTarget._generateMipmap) return;
         const textures = renderTarget._samples > 1 ? renderTarget._texturesResolve : renderTarget._textures;
         for (const texture of textures) {
+            if (!texture) continue;
             const resource = texture.resource;
             if (texture.mipmap && texture.baseMipmapLevel === 0 && resource.mipLevelCount > 1
                 && resource.sampleCount === 1 && resource.dimension === '2d'
@@ -1634,7 +1738,11 @@ export class WebGPUTextureContext implements ITextureContext {
     readRenderTargetPixelData(renderTarget: InternalRenderTarget, xOffset: number, yOffset: number, width: number, height: number, out: ArrayBufferView): ArrayBufferView {
         throw new NotImplementedError();
     }
-    async readRenderTargetPixelDataAsync(renderTarget: InternalRenderTarget, xOffset: number, yOffset: number, width: number, height: number, out: ArrayBufferView): Promise<ArrayBufferView> {
+    async readRenderTargetPixelDataAsync(renderTarget: InternalRenderTarget, xOffset: number, yOffset: number, width: number, height: number, out: ArrayBufferView, attachmentIndex: number = 0): Promise<ArrayBufferView> {
+        if (renderTarget?.colorFormats || renderTarget?.colorFormat === RenderTargetFormat.R16 || renderTarget?.colorFormat === RenderTargetFormat.R16G16)
+            return this._readMultiRenderTargetPixelData(renderTarget as WebGPUInternalRT, xOffset, yOffset, width, height, out, attachmentIndex);
+        if (attachmentIndex !== 0)
+            throw new Error("WebGPU readRenderTargetPixelDataAsync currently only supports color attachment 0.");
         const texture = renderTarget._textures[0].resource as GPUTexture;
         const device = this._engine.getDevice();
 
@@ -1719,6 +1827,79 @@ export class WebGPUTextureContext implements ITextureContext {
         });
     }
 
+    /** 与 WebGL2 一致，读回紧密排列的字节或 Float32 数据。 */
+    private async _readMultiRenderTargetPixelData(rt: WebGPUInternalRT, x: number, y: number, width: number, height: number, out: ArrayBufferView, index: number): Promise<ArrayBufferView> {
+        if (!Number.isInteger(index) || index < 0 || index >= (rt.colorFormats?.length ?? 1))
+            throw new RangeError(`MRT color attachment index out of range: ${index}.`);
+        const device = this._engine.getDevice();
+        if (rt.destroyed || rt._device !== device)
+            throw new Error("Cannot read a destroyed MRT or an MRT from another WebGPU device.");
+        const tex = rt._textures[index];
+        if (!tex) throw new RangeError(`MRT color attachment ${index} is not bound.`);
+        if (!tex.resource || rt._samples !== 1)
+            throw new Error("MRT readback requires a valid single-sampled color attachment.");
+        if (!Number.isInteger(x) || !Number.isInteger(y) || !Number.isInteger(width) || !Number.isInteger(height)
+            || x < 0 || y < 0 || width <= 0 || height <= 0 || x + width > tex.width || y + height > tex.height)
+            throw new RangeError("MRT readback rectangle must be positive-sized and within the attachment.");
+        const format = tex._webGPUFormat;
+        const isHalf = format === WebGPUTextureFormat.rgba16float || format === WebGPUTextureFormat.r16float || format === WebGPUTextureFormat.rg16float;
+        const channels = format === WebGPUTextureFormat.r16float ? 1 : format === WebGPUTextureFormat.rg16float ? 2 : 4;
+        const isFloat32 = format === WebGPUTextureFormat.rgba32float;
+        const isFloat = isHalf || isFloat32;
+        const isBGRA = format === WebGPUTextureFormat.bgra8unorm || format === WebGPUTextureFormat.bgra8unorm_srgb;
+        if (!isFloat && !isBGRA && format !== WebGPUTextureFormat.rgba8unorm && format !== WebGPUTextureFormat.rgba8unorm_srgb)
+            throw new Error(`Unsupported WebGPU MRT readback format: ${format}.`);
+        if (isFloat ? !(out instanceof Float32Array) : !(out instanceof Uint8Array) && !(out instanceof Uint8ClampedArray))
+            throw new TypeError(isFloat ? "Floating-point MRT readback requires Float32Array." : "RGBA8 MRT readback requires Uint8Array or Uint8ClampedArray.");
+        const requiredBytes = width * height * channels * (isFloat ? 4 : 1);
+        if (out.byteLength < requiredBytes)
+            throw new RangeError(`MRT readback output requires at least ${requiredBytes} bytes.`);
+        const rowBytes = width * channels * (isFloat32 ? 4 : isHalf ? 2 : 1);
+        const bytesPerRow = Math.ceil(rowBytes / 256) * 256;
+        const bufferSize = bytesPerRow * height;
+        if (!Number.isSafeInteger(bufferSize) || bufferSize > device.limits.maxBufferSize)
+            throw new RangeError("MRT readback staging buffer exceeds the device buffer size limit.");
+        const buffer = device.createBuffer({ label: 'MRT readback', size: bufferSize, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+        // 调用方需先提交绘制；读回复制排在已提交的绘制之后。
+        const encoder = device.createCommandEncoder();
+        encoder.copyTextureToBuffer({ texture: tex.resource, origin: [x, y, 0] }, { buffer, bytesPerRow }, { width, height, depthOrArrayLayers: 1 });
+        device.queue.submit([encoder.finish()]);
+        await buffer.mapAsync(GPUMapMode.READ).then(undefined, error => {
+            // 映射失败也要释放临时缓冲，错误继续交给调用方。
+            buffer.destroy();
+            throw error;
+        });
+        const data = buffer.getMappedRange();
+        if (isHalf) {
+            const source = new Uint16Array(data);
+            const dest = out as Float32Array;
+            for (let row = 0; row < height; row++)
+                for (let i = 0; i < width * channels; i++)
+                    dest[row * width * channels + i] = HalfFloatUtils.convertToNumber(source[row * bytesPerRow / 2 + i]);
+        } else if (isFloat32) {
+            const source = new Float32Array(data);
+            const dest = out as Float32Array;
+            for (let row = 0; row < height; row++)
+                dest.set(source.subarray(row * bytesPerRow / 4, row * bytesPerRow / 4 + width * 4), row * width * 4);
+        } else {
+            const source = new Uint8Array(data);
+            const dest = new Uint8Array(out.buffer, out.byteOffset, out.byteLength);
+            for (let row = 0; row < height; row++) {
+                dest.set(source.subarray(row * bytesPerRow, row * bytesPerRow + rowBytes), row * rowBytes);
+                if (isBGRA) {
+                    for (let i = row * rowBytes; i < (row + 1) * rowBytes; i += 4) {
+                        const red = dest[i + 2];
+                        dest[i + 2] = dest[i];
+                        dest[i] = red;
+                    }
+                }
+            }
+        }
+        buffer.unmap();
+        buffer.destroy();
+        return out;
+    }
+
     initVideoTextureData(texture: WebGPUInternalTex): void { }
 
     async updateVideoTexture(texture: InternalTexture, video: HTMLVideoElement, premultiplyAlpha: boolean, invertY: boolean): Promise<void> {
@@ -1741,6 +1922,9 @@ export class WebGPUTextureContext implements ITextureContext {
     }
 
     getRenderTextureDataAsync(internalTex: InternalRenderTarget, x: number, y: number, width: number, height: number): Promise<ArrayBufferView> {
+        if (internalTex.colorFormat === RenderTargetFormat.R16 || internalTex.colorFormat === RenderTargetFormat.R16G16)
+            return this.readRenderTargetPixelDataAsync(internalTex, x, y, width, height,
+                new Float32Array(width * height * (internalTex.colorFormat === RenderTargetFormat.R16 ? 1 : 2)));
         let bytesPerRow = 0;
         switch (internalTex.colorFormat) {
             case RenderTargetFormat.R8G8B8A8:
