@@ -297,15 +297,13 @@ export class WebGPURenderElement2D implements IRenderElement2D, IRenderPipelineI
      * @param shaderInstance 
      */
     private _getBlendState(shaderInstance: WebGPUShaderInstance) {
-        if (this.renderStateIsBySprite || !this._materialShaderData) {
-            if ((shaderInstance._shaderPass as ShaderPass).statefirst)
-                this.blendState = this._getRenderStateBlendByShader(this._value2DShaderData, shaderInstance);
-            else this.blendState = this._getRenderStateBlendByMaterial(this._value2DShaderData);
-        } else {
-            if ((shaderInstance._shaderPass as ShaderPass).statefirst)
-                this.blendState = this._getRenderStateBlendByShader(this._materialShaderData, shaderInstance);
-            else this.blendState = this._getRenderStateBlendByMaterial(this._materialShaderData);
-        }
+        let shaderData = this._value2DShaderData;
+        if (!this.renderStateIsBySprite)
+            shaderData = this._materialShaderData || this._additionShaderData.get("Sprite2DGraphics") || shaderData;
+        if ((shaderInstance._shaderPass as ShaderPass).statefirst)
+            this.blendState = this._getRenderStateBlendByShader(shaderData, shaderInstance);
+        else
+            this.blendState = this._getRenderStateBlendByMaterial(shaderData);
     }
 
     private _getRenderStateBlendByShader(shaderData: WebGPUShaderData, shaderInstance: WebGPUShaderInstance) {
@@ -633,17 +631,22 @@ export class WebGPURenderElement2D implements IRenderElement2D, IRenderPipelineI
             this._handleMatChange();
         }
 
-        let cehckShaderData;
-        if (this.renderStateIsBySprite || !this._materialShaderData) {
-            cehckShaderData = this._value2DShaderData
+        let cehckShaderData: WebGPUShaderData;
+        let blendShaderData: WebGPUShaderData;
+        if (this.renderStateIsBySprite) {
+            blendShaderData = cehckShaderData = this._value2DShaderData;
+        } else if (this._materialShaderData) {
+            blendShaderData = cehckShaderData = this._materialShaderData;
         } else {
-            cehckShaderData = this._materialShaderData;
+            cehckShaderData = this._value2DShaderData;
+            blendShaderData = this._additionShaderData.get("Sprite2DGraphics") || cehckShaderData;
         }
 
         let cullmode = cehckShaderData.getInt(Shader3D.CULL);
         cullmode = cullmode ? cullmode : RenderState.CULL_NONE;
         let depthStencilID = cehckShaderData.depthStencilStateKey;
-        let blendid = cehckShaderData.blendStateCache ? cehckShaderData.blendStateCache.id : -1;
+        const blendState = blendShaderData.blendStateCache;
+        let blendid = blendState ? blendState.id : -1;
         const stencilClipStateKey = this._getStencilClipStateKey();
         if (this._cacheMatCullMode != cullmode ||
             this._cacheMatDepthStencilID != depthStencilID ||

@@ -41,7 +41,7 @@ export class WebGPUShaderData extends ShaderData {
     * 帧结束时做一些处理
     */
     static endFrame() {
-
+        WebGPURenderEngine._instance.bindGroupCache?.clearInvalidGroups();
     }
 
     private _gammaColorMap: Map<number, Color>; //颜色矫正数据
@@ -1053,6 +1053,10 @@ export class WebGPUShaderData extends ShaderData {
             let id = Shader3D.propertyNameToID(buffer.uniformName);
             this._data[id] = buffer;
 
+            // Borrowed blocks belong to another owner; clearing this data must not overwrite them.
+            if (this._borrowedSubBuffers.has(buffer))
+                return;
+
             buffer.descriptor.uniforms.forEach((uniform, index) => {
                 uniform.view.fill(0);
             })
@@ -1077,6 +1081,8 @@ export class WebGPUShaderData extends ShaderData {
         this.clearData();
 
         this.clearUBO();
+
+        WebGPURenderEngine._instance.bindGroupCache?.requestInvalidGroupsCleanup();
 
         this._defineDatas.destroy();
 

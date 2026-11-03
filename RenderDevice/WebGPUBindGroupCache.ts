@@ -109,12 +109,30 @@ export class WebGPUBindGroupCache {
     private layoutCache: Map<string, WebGPUBindGroupLayoutInfo> = new Map();
 
     private bindGroupCache: Map<string, WebGPUBindGroup> = new Map();
-
-
+    private _invalidGroupsPending: boolean = false;
 
     clearCache() {
+        this._invalidGroupsPending = false;
         this.bindGroupCache.clear();
         this.layoutCache.clear();
+    }
+
+    /** @internal Coalesce ShaderData destruction into one cleanup at frame end. */
+    requestInvalidGroupsCleanup(): void {
+        this._invalidGroupsPending = true;
+    }
+
+    /** @internal Preserve valid groups and layouts; idle frames do not scan the cache. */
+    clearInvalidGroups(): void {
+        if (!this._invalidGroupsPending)
+            return;
+        this._invalidGroupsPending = false;
+        this.bindGroupCache.forEach(this._removeInvalidGroup, this);
+    }
+
+    private _removeInvalidGroup(group: WebGPUBindGroup, key: string): void {
+        if (!group.isValid())
+            this.bindGroupCache.delete(key);
     }
 
     private getInfoCacheKey(commands: string[], shaderData: WebGPUShaderData, addition: Map<string, ShaderData>, textureExitsMask: number) {
