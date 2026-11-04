@@ -41,6 +41,7 @@ export class WebGPUShaderData extends ShaderData {
     * 帧结束时做一些处理
     */
     static endFrame() {
+        //帧末统一清扫：驱逐引用了已销毁/更换底层资源的缓存 bindGroup，避免缓存无限增长；空闲帧不扫描
         WebGPURenderEngine._instance.bindGroupCache?.clearInvalidGroups();
     }
 
@@ -1083,6 +1084,7 @@ export class WebGPUShaderData extends ShaderData {
 
         this.clearUBO();
 
+        //UBO/纹理等底层已释放，引用它们的缓存 bindGroup 全部失效：只置标记，延迟到帧末一次性清扫
         WebGPURenderEngine._instance.bindGroupCache?.requestInvalidGroupsCleanup();
 
         this._defineDatas.destroy();

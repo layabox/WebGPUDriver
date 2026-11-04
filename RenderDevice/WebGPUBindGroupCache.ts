@@ -109,6 +109,8 @@ export class WebGPUBindGroupCache {
     private layoutCache: Map<string, WebGPUBindGroupLayoutInfo> = new Map();
 
     private bindGroupCache: Map<string, WebGPUBindGroup> = new Map();
+
+    /** 有脏条目待清理：由资源销毁方置位，帧末统一清扫一次，避免每次销毁都全量扫描 */
     private _invalidGroupsPending: boolean = false;
 
     clearCache() {
@@ -117,12 +119,16 @@ export class WebGPUBindGroupCache {
         this.layoutCache.clear();
     }
 
-    /** @internal Coalesce ShaderData destruction into one cleanup at frame end. */
+    /** @internal 标记缓存中存在可能已失效的条目（O(1)，可被同帧多次调用合并） */
     requestInvalidGroupsCleanup(): void {
         this._invalidGroupsPending = true;
     }
 
-    /** @internal Preserve valid groups and layouts; idle frames do not scan the cache. */
+    /**
+     * @internal 清扫失效条目：引用的纹理/缓冲底层已被更换或销毁的缓存 bindGroup 就此驱逐，
+     * 仅剩的 JS 引用一并释放，底层 GPUBindGroup 交由 WebGPU 实现回收。
+     * 保留 layoutCache（布局可复用）；无待清扫标记的空闲帧不遍历缓存。
+     */
     clearInvalidGroups(): void {
         if (!this._invalidGroupsPending)
             return;
