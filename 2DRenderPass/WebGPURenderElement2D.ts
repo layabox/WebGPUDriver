@@ -714,5 +714,11 @@ export class WebGPURenderElement2D implements IRenderElement2D, IRenderPipelineI
      */
     destroy() {
         this.globalShaderData = null;
+        //释放对缓存 bindGroup/pipeline 的持有：_passRenderInfo 里的 drawInfo 直接引用它们，
+        //即使 bindGroupCache 已驱逐，元素不释放则 GPUBindGroup 仍无法被 GC（与 3D 元素 destroy 对齐）
+        this._passRenderInfo.clear();
+        this._drawPassInfo = null;
+        this._drawCacheArray = null;
+        this._bindGroupMap.clear();
     }
 }
