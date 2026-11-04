@@ -464,6 +464,9 @@ export class WebGPUInternalTex implements InternalTexture {
             //底层已销毁：版本自增 + 通知用我的材质重建 bindGroup，避免悬空 view 被继续采样（马赛克/UAF）
             this.resourceVersion++;
             if (this.shaderDatas.size > 0) this._onStateChange();
+            //纹理底层已 gone：标记 bindGroup 缓存待清扫，帧末驱逐引用它的失效条目。
+            //dispose 非逐帧调用（逐帧 swapchain 走 resource setter，不在此列），可放心置位
+            WebGPURenderEngine._instance.bindGroupCache?.requestInvalidGroupsCleanup();
         }
     }
 }
