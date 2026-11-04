@@ -134,11 +134,30 @@ export class WebGPUBindGroupCache {
             return;
         this._invalidGroupsPending = false;
         this.bindGroupCache.forEach(this._removeInvalidGroup, this);
+        this._removeOrphanedLayoutInfos();
     }
 
     private _removeInvalidGroup(group: WebGPUBindGroup, key: string): void {
         if (!group.isValid())
             this.bindGroupCache.delete(key);
+    }
+
+    /**
+     * 驱逐不再被任何存活 bindGroup 引用的布局信息：其 GPUBindGroupLayout 此时只可能被
+     * pipeline layout 在 GPU 层持有，JS 侧一旦无引用即可被 GC。仍在使用的布局保持不动。
+     */
+    private _removeOrphanedLayoutInfos(): void {
+        if (this.layoutCache.size === 0)
+            return;
+        const usedIds = new Set<number>();
+        this.bindGroupCache.forEach(group => {
+            if (group.info)
+                usedIds.add(group.info.id);
+        });
+        this.layoutCache.forEach((info, key) => {
+            if (!usedIds.has(info.id))
+                this.layoutCache.delete(key);
+        });
     }
 
     private getInfoCacheKey(commands: string[], shaderData: WebGPUShaderData, addition: Map<string, ShaderData>, textureExitsMask: number) {
