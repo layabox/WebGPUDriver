@@ -501,7 +501,13 @@ export class WebGPURenderElement2D implements IRenderElement2D, IRenderPipelineI
             } else {
                 info.nodeBindGroup = WebGPUBindGroupCache.emptyBindGroup;
             }
-            command.setBindGroup(1, info.nodeBindGroup);
+            //共享动态偏移：bindGroup 以 cluster 为 key 复用，每个精灵的块偏移在 draw 时作为 dynamic offset 传入
+            const bindGroupCache = WebGPURenderEngine._instance.bindGroupCache;
+            const dynCount = bindGroupCache.fillDynamicOffsets(info.nodeBindGroup, this._nodeCommonMap, this._value2DShaderData, this._additionShaderData);
+            if (dynCount > 0)
+                command.setBindGroupByDataOffaset(1, info.nodeBindGroup, WebGPUBindGroupCache.dynamicOffsetsScratch, 0, dynCount);
+            else
+                command.setBindGroup(1, info.nodeBindGroup);
         }
         {
             if (this._materialShaderData) {

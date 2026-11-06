@@ -5,7 +5,7 @@ import { TextureCube } from "../../../resource/TextureCube";
 import { Texture2DArray } from "../../../resource/Texture2DArray";
 import { ShaderData } from "../../DriverDesign/RenderDevice/ShaderData";
 import { WebBaseRenderNode } from "../../RenderModuleData/WebModuleData/3D/WebBaseRenderNode";
-import { WebGPUBindingInfoType, WebGPUUniformPropertyBindingInfo } from "./WebGPUBindGroupHelper";
+import { WebGPUBindGroupHelper, WebGPUBindingInfoType, WebGPUUniformPropertyBindingInfo } from "./WebGPUBindGroupHelper";
 import { WebGPUCommandUniformMap } from "./WebGPUCommandUniformMap";
 import { WebGPUInternalTex } from "./WebGPUInternalTex";
 import { WebGPURenderEngine } from "./WebGPURenderEngine";
@@ -34,17 +34,21 @@ export class WebGPUBindGroupLayoutInfo {
 
     values: string[];
 
+    /** 与 entries 平行：该 buffer 绑定是否为共享动态偏移（key 用 cluster id，entry offset 归零） */
+    bufferShared: boolean[];
+
     textureStates: number;
 
     textureExits: number;
 
     layout: GPUBindGroupLayout;
 
-    constructor(entries: GPUBindGroupLayoutEntry[], properties: number[], values: string[], textureStates: number, textureExits: number) {
+    constructor(entries: GPUBindGroupLayoutEntry[], properties: number[], values: string[], bufferShared: boolean[], textureStates: number, textureExits: number) {
         this.id = WebGPUBindGroupLayoutInfo._idCounter++;
         this.entries = entries;
         this.properties = properties;
         this.values = values;
+        this.bufferShared = bufferShared;
         this.textureStates = textureStates;
         this.textureExits = textureExits;
     }
@@ -141,6 +145,34 @@ export class WebGPUBindGroupCache {
             this.bindGroupCache.delete(group.cacheKey);
         // 布局可能因此变成孤儿，延迟到帧末统一清理
         this.requestInvalidGroupsCleanup();
+    }
+
+    /** fillDynamicOffsets 用的复用缓冲：调用方拿到返回值后应立即把它传给 setBindGroupByDataOffaset */
+    static readonly dynamicOffsetsScratch: Uint32Array = new Uint32Array(16);
+
+    /**
+     * 为共享动态偏移的 bindGroup 按绑定顺序填充各 buffer 的 dynamic offset，返回数量（0 表示该组无动态绑定）。
+     * 块解析逻辑与 getBindGroup 一致：commands 里的块查 shaderData，其余查 addition。
+     */
+    fillDynamicOffsets(group: WebGPUBindGroup, commands: string[], shaderData: WebGPUShaderData, addition: Map<string, ShaderData>): number {
+        const info = group?.info;
+        if (!info || !info.bufferShared)
+            return 0;
+        const out = WebGPUBindGroupCache.dynamicOffsetsScratch;
+        let n = 0;
+        info.bufferShared.forEach((shared, i) => {
+            if (!shared)
+                return;
+            const blockName = info.values[i];
+            const prop = info.properties[i];
+            let buf: IWebGPUBindGroupBuffer;
+            if (commands && commands.indexOf(blockName) >= 0)
+                buf = shaderData?._data[prop] as IWebGPUBindGroupBuffer;
+            if (!buf && addition && addition.has(blockName))
+                buf = (addition.get(blockName) as WebGPUShaderData)?._data[prop] as IWebGPUBindGroupBuffer;
+            out[n++] = buf?.bindGroupDynamicOffset ?? 0;
+        });
+        return n;
     }
 
     /** 未使用兜底：超过该帧数未被命中的条目在节流扫描时驱逐（防御永久有效但已无用的条目） */
@@ -246,6 +278,7 @@ export class WebGPUBindGroupCache {
         let entries: GPUBindGroupLayoutEntry[] = [];
         let properties: number[] = [];
         let values: string[] = [];
+        let bufferShared: boolean[] = [];
 
         let bindIndex = 0;
 
@@ -268,6 +301,7 @@ export class WebGPUBindGroupCache {
                     properties.push(propertyID);
                     let value = data._data[propertyID];
                     values.push(name);
+                    bufferShared.push(resource.type === WebGPUBindingInfoType.buffer && !!resource.buffer?.hasDynamicOffset && WebGPUBindGroupHelper.isSharedDynamicUniformBlock(resource.name));
 
                     switch (resource.type) {
                         case WebGPUBindingInfoType.buffer:
@@ -340,7 +374,7 @@ export class WebGPUBindGroupCache {
             });
         }
 
-        let info = new WebGPUBindGroupLayoutInfo(entries, properties, values, textureStates, textureExits);
+        let info = new WebGPUBindGroupLayoutInfo(entries, properties, values, bufferShared, textureStates, textureExits);
 
         this.layoutCache.set(cacheKey, info);
         return info;
@@ -393,14 +427,17 @@ export class WebGPUBindGroupCache {
 
             if (layoutEntry.buffer) {
                 let buffer = value as IWebGPUBindGroupBuffer;
+                //共享动态偏移：key 用 cluster 级稳定 id、entry offset 归零（draw 时传 dynamic offset），
+                //一个 layout×cluster×纹理 组合只占一个缓存条目，不再随精灵数增长
+                const shared = info.bufferShared[index];
 
-                cacheKey += `_${buffer.globalId}`;
+                cacheKey += `_${shared ? (buffer.bindGroupKeyGlobalId ?? buffer.globalId) : buffer.globalId}`;
 
                 _scratchBufferVersion[_scratchBufferN] = buffer.bindGroupResourceVersion;
                 _scratchBufferVersionValue[_scratchBufferN] = buffer.bindGroupResourceVersion.value;
                 _scratchBufferN++;
 
-                let entry = buffer.getBindGroupEntry(layoutEntry.binding);
+                let entry = (shared && buffer.getDynamicBindGroupEntry) ? buffer.getDynamicBindGroupEntry(layoutEntry.binding) : buffer.getBindGroupEntry(layoutEntry.binding);
 
                 entries.push(entry);
             }

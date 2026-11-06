@@ -39,6 +39,13 @@ export class WebGPUBindGroupHelper {
 
     private static BindGroupPropertyInfoMap: Map<string, WebGPUUniformPropertyBindingInfo[]> = new Map();
 
+    /** 可共享动态偏移的 uniform 块：同一 cluster 内的块共用一个 bindGroup，draw 时用 dynamic offset 区分，避免每个精灵一个缓存条目 */
+    private static _sharedDynamicBlocks: Set<string> = new Set(["Sprite2D", "Sprite2DGraphics"]);
+
+    static isSharedDynamicUniformBlock(name: string): boolean {
+        return WebGPUBindGroupHelper._sharedDynamicBlocks.has(name);
+    }
+
     /** internal */
     static CacheBindGroupPropertyInfo(key: string, infos: WebGPUUniformPropertyBindingInfo[], force: boolean = false) {
         if (!force && WebGPUBindGroupHelper.BindGroupPropertyInfoMap.has(key)) {
@@ -131,7 +138,7 @@ export class WebGPUBindGroupHelper {
                     }
                 };
 
-                if (commandName == "SkinSprite3D") {
+                if (commandName == "SkinSprite3D" || WebGPUBindGroupHelper.isSharedDynamicUniformBlock(commandName)) {
                     bindingInfo.buffer.hasDynamicOffset = true;
                 }
 

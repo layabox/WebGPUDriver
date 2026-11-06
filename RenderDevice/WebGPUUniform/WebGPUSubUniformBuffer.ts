@@ -80,6 +80,22 @@ export class WebGPUSubUniformBuffer extends UniformBufferBlock implements IWebGP
         return this._GPUBindGroupEntry;
     }
 
+    get bindGroupKeyGlobalId(): number {
+        return (this.cluster as any)?.bindGroupGlobalId ?? this.globalId;
+    }
+
+    get bindGroupDynamicOffset(): number {
+        return this.offset;
+    }
+
+    /** 共享动态偏移条目：offset 归零，draw 时用 setBindGroupByDataOffaset 传入块偏移 */
+    getDynamicBindGroupEntry(binding: number): GPUBindGroupEntry {
+        return {
+            binding: binding,
+            resource: { buffer: this.cluster.buffer, offset: 0, size: this.size }
+        };
+    }
+
     upload(): void { this.needUpload && this.markDirty(); }
 
     _onFreed() {
