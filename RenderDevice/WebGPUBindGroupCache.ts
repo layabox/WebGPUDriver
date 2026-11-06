@@ -67,6 +67,12 @@ export class WebGPUBindGroup {
      */
     bufferRefs: { token: WebGPUBufferResourceVersion, ver: number }[] = [];
 
+    /** 该条目在 bindGroupCache 中的 key，供 releaseGroup O(1) 驱逐 */
+    cacheKey: string = null;
+
+    /** 最近一次被 getBindGroup 命中/创建的帧号，供未使用扫描兜底驱逐 */
+    lastUsedFrame: number = 0;
+
     private _validatedBufferEpoch: number;
 
     constructor(info: WebGPUBindGroupLayoutInfo) {
@@ -125,21 +131,46 @@ export class WebGPUBindGroupCache {
     }
 
     /**
-     * @internal 清扫失效条目：引用的纹理/缓冲底层已被更换或销毁的缓存 bindGroup 就此驱逐，
-     * 仅剩的 JS 引用一并释放，底层 GPUBindGroup 交由 WebGPU 实现回收。
-     * 保留 layoutCache（布局可复用）；无待清扫标记的空闲帧不遍历缓存。
+     * 主动驱逐某个缓存条目（如渲染元素销毁时释放其 node/mat bindGroup）：O(1)。
+     * 仅当缓存中该 key 仍是此对象时删除，避免误删同 key 重建出的新条目。
      */
-    clearInvalidGroups(): void {
-        if (!this._invalidGroupsPending)
+    releaseGroup(group: WebGPUBindGroup): void {
+        if (!group || group === WebGPUBindGroupCache.emptyBindGroup || !group.cacheKey)
             return;
-        this._invalidGroupsPending = false;
-        this.bindGroupCache.forEach(this._removeInvalidGroup, this);
-        this._removeOrphanedLayoutInfos();
+        if (this.bindGroupCache.get(group.cacheKey) === group)
+            this.bindGroupCache.delete(group.cacheKey);
+        // 布局可能因此变成孤儿，延迟到帧末统一清理
+        this.requestInvalidGroupsCleanup();
     }
 
-    private _removeInvalidGroup(group: WebGPUBindGroup, key: string): void {
-        if (!group.isValid())
-            this.bindGroupCache.delete(key);
+    /** 未使用兜底：超过该帧数未被命中的条目在节流扫描时驱逐（防御永久有效但已无用的条目） */
+    private static readonly UnusedFrameThreshold: number = 600;
+    /** 未使用扫描间隔（帧），避免空闲帧也全量遍历 */
+    private static readonly UnusedSweepInterval: number = 120;
+
+    /**
+     * @internal 清扫失效条目：引用的纹理/缓冲底层已被更换或销毁的缓存 bindGroup 就此驱逐，
+     * 仅剩的 JS 引用一并释放，底层 GPUBindGroup 交由 WebGPU 实现回收。
+     * 保留 layoutCache（布局可复用）；无待清扫标记且未到扫描间隔的空闲帧不遍历缓存。
+     * 另以节流方式兜底驱逐长期未被命中的条目。
+     */
+    clearInvalidGroups(): void {
+        const frame = Stat.loopCount;
+        const sweepInvalid = this._invalidGroupsPending;
+        this._invalidGroupsPending = false;
+        const sweepUnused = (frame % WebGPUBindGroupCache.UnusedSweepInterval) === 0;
+        if (!sweepInvalid && !sweepUnused)
+            return;
+        this.bindGroupCache.forEach((group, key) => {
+            if (sweepInvalid && !group.isValid()) {
+                this.bindGroupCache.delete(key);
+                return;
+            }
+            if (sweepUnused && frame - group.lastUsedFrame > WebGPUBindGroupCache.UnusedFrameThreshold)
+                this.bindGroupCache.delete(key);
+        });
+        if (sweepInvalid || sweepUnused)
+            this._removeOrphanedLayoutInfos();
     }
 
     /**
@@ -437,8 +468,10 @@ export class WebGPUBindGroupCache {
         if (this.bindGroupCache.has(cacheKey)) {
             const cached = this.bindGroupCache.get(cacheKey);
             //命中后校验：所引用纹理的底层未更换/销毁才复用；失效则落到下面重建并用同一 key 覆盖（Map 不增长）
-            if (cached.isValid())
+            if (cached.isValid()) {
+                cached.lastUsedFrame = Stat.loopCount;
                 return cached;
+            }
         }
 
         let descriptor: GPUBindGroupDescriptor = {
@@ -462,6 +495,8 @@ export class WebGPUBindGroupCache {
         res.bufferRefs = bufferRefs;
 
         this.bindGroupCache.set(cacheKey, res);
+        res.cacheKey = cacheKey;
+        res.lastUsedFrame = Stat.loopCount;
 
         return res;
     }
