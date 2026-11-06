@@ -25,14 +25,12 @@ export class WebGPUPipelineCache {
     private pipelineLayoutCache: Map<string, WebGPUPipelineLayout> = new Map();
 
     private pipelineCache: Map<string, GPURenderPipeline> = new Map();
-    private pipelineDecCache: Map<string, GPURenderPipelineDescriptor> = new Map();
 
     private computePipelineCache: Map<string, GPUComputePipeline> = new Map();
 
     clearCache() {
         this.pipelineCache.clear();
         this.computePipelineCache.clear();
-        this.pipelineDecCache.clear();
         this.pipelineLayoutCache.clear();
     }
 
@@ -169,7 +167,6 @@ export class WebGPUPipelineCache {
 
         let pipeline = device.createRenderPipeline(descriptor);
         this.pipelineCache.set(descKey, pipeline);
-        this.pipelineDecCache.set(descKey, descriptor);
 
         return pipeline;
     }

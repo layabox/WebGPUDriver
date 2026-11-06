@@ -221,6 +221,8 @@ export class WebGPURenderEngine extends EventDispatcher implements IRenderEngine
     private _deviceLostCall(info: GPUDeviceLostInfo) {
         console.error('WebGPU context lost' + info);
         this.bindGroupCache?.clearCache();
+        // pipeline/layout 持有的 GPURenderPipeline/GPUPipelineLayout 绑定旧 device，一并清掉，避免设备重建后复用失效对象
+        this.pipelineCache?.clearCache();
     }
 
     /**
