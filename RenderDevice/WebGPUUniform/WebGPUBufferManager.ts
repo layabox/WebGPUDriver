@@ -14,6 +14,12 @@ export class WebGPUBufferManager extends UniformBufferManager {
         engine.on("startFrame", this, this.startFrame);
     }
 
+    /** @internal 缓冲资源身份变化：epoch 自增之外，还置位 bindGroupCache 待清扫标记，帧末统一驱逐引用了已搬迁/释放块的失效条目 */
+    _notifyBufferResourceChange() {
+        super._notifyBufferResourceChange();
+        WebGPURenderEngine._instance?.bindGroupCache?.requestInvalidGroupsCleanup();
+    }
+
     protected _createBufferCluster(size: number, blockNum: number): WebGPUBufferCluster {
         return new WebGPUBufferCluster(size, blockNum, this);
     }
