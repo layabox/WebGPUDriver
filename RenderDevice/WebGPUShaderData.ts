@@ -62,6 +62,9 @@ export class WebGPUShaderData extends ShaderData {
     private _subUboBufferNumber: number = 0;
     //借用的子块(如 skin),归属方另有其人,clearUBO 不得释放
     private _borrowedSubBuffers: Set<WebGPUSubUniformBuffer> = new Set();
+    //子块 descriptor 按 cacheName 全局共享:同一 command map 的布局/WGSL struct 只构建一次,不再每 sprite 重建。
+    //view 是 per-block 的,住在各块的 _views 里,不在共享描述符项上;共享描述符绝不允许被单个块 destroy
+    private static _subUboDescriptorCache: Map<string, WebGPUUniformBufferDescriptor> = new Map();
 
     private _textureStatesMap: Map<string, number> = new Map();
 
@@ -398,8 +401,13 @@ export class WebGPUShaderData extends ShaderData {
         }
 
         //构造 descriptor 后向内存池申请块(块即写入器);observer=this,归属=this
-        let descriptor = new WebGPUUniformBufferDescriptor(cacheName);
-        descriptor.setUniforms(uniformMap);
+        //descriptor 按 cacheName 取自全局缓存(同名 command map 的 WGSL 只构建一次);块释放时 _onFreed 只置空引用,不会 destroy 共享描述符
+        let descriptor = WebGPUShaderData._subUboDescriptorCache.get(cacheName);
+        if (!descriptor) {
+            descriptor = new WebGPUUniformBufferDescriptor(cacheName);
+            descriptor.setUniforms(uniformMap);
+            WebGPUShaderData._subUboDescriptorCache.set(cacheName, descriptor);
+        }
         if (descriptor.byteLength == 0) {
             return null;
         }
@@ -1043,9 +1051,8 @@ export class WebGPUShaderData extends ShaderData {
             let id = Shader3D.propertyNameToID(name);
             this._data[id] = buffer;
 
-            buffer.descriptor.uniforms.forEach((uniform, index) => {
-                uniform.view.fill(0);
-            })
+            //经 _getView 走:独立 UBO 落 uniform.view,池化块落块内 _views(共享描述符项上没有 view)
+            buffer._clearViews();
 
             buffer.needUpload = true;
 
@@ -1059,9 +1066,7 @@ export class WebGPUShaderData extends ShaderData {
             if (this._borrowedSubBuffers.has(buffer))
                 return;
 
-            buffer.descriptor.uniforms.forEach((uniform, index) => {
-                uniform.view.fill(0);
-            })
+            buffer._clearViews();
 
             //池化块:绕过 setter 直接清零 view,须 markDirty 登记 cluster 脏位(只置 needUpload 会被 _dirty 短路吞掉)
             buffer.markDirty();

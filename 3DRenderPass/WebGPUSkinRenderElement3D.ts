@@ -82,8 +82,8 @@ export class WebGPUSkinRenderElement3D extends WebGPURenderElement3D implements 
                     this._spriteRenderDataChange = true;
                 }
 
-                //每帧重读 .view(relocation 在同一 uniform 对象重绑);循环内零 map 查找
-                const view = this._bonesUniform.view;
+                //每帧重读块内 view(relocation 后块 _views 重建,共享描述符项上不再有 view);循环内零 map 查找
+                const view = this.skinnedBuffer.getUniformView(this._bonesUniform.index);
                 for (let i = 0; i < this.skinnedData.length; i++) {
                     view.set(this.skinnedData[i], this._skinnedDataSize * i);
                 }
