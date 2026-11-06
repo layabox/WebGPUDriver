@@ -39,7 +39,11 @@ export class WebGPUInternalTex implements InternalTexture {
             //底层换了：版本自增让 bindGroupCache 命中校验失效；通知用我的材质弄脏 flag → 下一帧重建 bindGroup
             this.resourceVersion++;
             //无材质引用时（如 swapchain RT 每帧赋值）跳过通知，避免空跑
-            if (this.shaderDatas.size > 0) this._onStateChange();
+            if (this.shaderDatas.size > 0) {
+                this._onStateChange();
+                //底层更换同样使引用它的缓存条目失效：置位，帧末统一清扫
+                WebGPURenderEngine._instance.bindGroupCache?.requestInvalidGroupsCleanup();
+            }
         }
     }
     dimension: TextureDimension;
@@ -104,6 +108,7 @@ export class WebGPUInternalTex implements InternalTexture {
             // Precomputed mip chains can expose fewer levels than the allocation.
             this.resourceVersion++;
             this._onStateChange();
+            WebGPURenderEngine._instance.bindGroupCache?.requestInvalidGroupsCleanup();
         }
     }
 
