@@ -548,6 +548,17 @@ export class WebGPURenderElement3D implements IRenderElement3D, IRenderPipelineI
     destroy() {
         //WebGPUGlobal.releaseId(this);
         this._materialUBO = null;
+        const bindGroupCache = WebGPURenderEngine._instance.bindGroupCache;
+        if (bindGroupCache) {
+            this._passRenderInfo.forEach(passInfo => {
+                passInfo.drawInfos.forEach(info => {
+                    bindGroupCache.releaseGroup(info.nodeBindGroup);
+                    bindGroupCache.releaseGroup(info.matBindGroup);
+                    info.nodeBindGroup = null;
+                    info.matBindGroup = null;
+                });
+            });
+        }
         this._passRenderInfo.clear();
     }
 }
