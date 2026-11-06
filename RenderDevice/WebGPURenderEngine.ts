@@ -220,6 +220,7 @@ export class WebGPURenderEngine extends EventDispatcher implements IRenderEngine
      */
     private _deviceLostCall(info: GPUDeviceLostInfo) {
         console.error('WebGPU context lost' + info);
+        this.bindGroupCache?.clearCache();
     }
 
     /**
