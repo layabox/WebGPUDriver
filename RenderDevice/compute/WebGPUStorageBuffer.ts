@@ -17,7 +17,7 @@ export interface IDeviceBufferCacheData {
 export class WebGPUDeviceBuffer implements IDeviceBuffer, IGPUBuffer, IWebGPUBindGroupBuffer {
     _buffer: WebGPUBuffer;
     private _GPUBindGroupEntry: GPUBindGroupEntry;
-    private _cacheShaderData: Map<WebGPUShaderData, number> = new Map();
+    private _cacheShaderData: Map<WebGPUShaderData, Set<number>> = new Map();
     _destroyed: boolean = false;
 
     objectName: string = "WebGPUDeviceBuffer";
@@ -59,15 +59,20 @@ export class WebGPUDeviceBuffer implements IDeviceBuffer, IGPUBuffer, IWebGPUBin
     }
 
     _addCacheShaderData(shaderData: WebGPUShaderData, propertyID: number) {
-        if (!this._cacheShaderData.has(shaderData)) {
-            this._cacheShaderData.set(shaderData, propertyID);
+        if (this._destroyed) throw new Error("Cannot bind a destroyed WebGPUDeviceBuffer.");
+        let properties = this._cacheShaderData.get(shaderData);
+        if (!properties) {
+            properties = new Set();
+            this._cacheShaderData.set(shaderData, properties);
         }
+        properties.add(propertyID);
     }
 
-    _removeCacheShaderData(shaderData: WebGPUShaderData) {
-        if (this._cacheShaderData.has(shaderData)) {
-            this._cacheShaderData.delete(shaderData);
-        }
+    _removeCacheShaderData(shaderData: WebGPUShaderData, propertyID: number) {
+        const properties = this._cacheShaderData.get(shaderData);
+        if (!properties) return;
+        properties.delete(propertyID);
+        if (properties.size === 0) this._cacheShaderData.delete(shaderData);
     }
 
     getNativeBuffer(): WebGPUBuffer {
@@ -127,6 +132,8 @@ export class WebGPUDeviceBuffer implements IDeviceBuffer, IGPUBuffer, IWebGPUBin
     }
 
     destroy(): void {
+        if (this._destroyed) return;
+        this._destroyed = true;
         if (this._GPUBindGroupEntry)
             this._notifyBindGroupResourceChange();
         this._GPUBindGroupEntry = null;
@@ -137,10 +144,13 @@ export class WebGPUDeviceBuffer implements IDeviceBuffer, IGPUBuffer, IWebGPUBin
             this._buffer = null;
             LayaGL.statAgent.recordCountData(StatElement.C_DeviceBuffer, -1);
         }
-        for (var [key, value] of this._cacheShaderData) {
-            key.setDeviceBuffer(value, null);
-        }
-        this._cacheShaderData = null;
-        this._destroyed = true;
+        // Detach the registry before callbacks, which can unbind other slots
+        // or reenter destroy. A buffer may occupy multiple properties per data.
+        const bindings = this._cacheShaderData;
+        this._cacheShaderData = new Map();
+        for (const [data, properties] of bindings)
+            for (const property of properties)
+                if (data.getData()[property] === this) data.setDeviceBuffer(property, null);
+        bindings.clear();
     }
 }

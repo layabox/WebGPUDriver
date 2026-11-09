@@ -765,7 +765,7 @@ export class WebGPUBatch_CullDataSet {
                     else
                         owner.customData.cullMask = cullMask;
 
-                    if (owner._needRender(boundFrustum)) {
+                    if (owner._needRender(spotBoundFrustum)) {
                         batch.cullUpdateMark = cullMask;
                         const elements = owner.renderelements as WebGPURenderElement3D[];
                         if (elements.length > 1) {

@@ -900,10 +900,11 @@ export class WebGPUShaderData extends ShaderData {
     }
 
     setDeviceBuffer(index: number, value: WebGPUDeviceBuffer): void {
+        if (value?._destroyed) throw new Error("Cannot bind a destroyed WebGPUDeviceBuffer.");
         let lastBuffer = this._data[index] as WebGPUDeviceBuffer;
         if (this._data[index] != value) {
             if (lastBuffer) {
-                lastBuffer._removeCacheShaderData(this);
+                lastBuffer._removeCacheShaderData(this, index);
             }
             this._data[index] = value;
             if (value) {
@@ -1022,7 +1023,7 @@ export class WebGPUShaderData extends ShaderData {
             if (this._data[index] instanceof Resource)
                 this._data[index]._removeReference();
             if (this._data[index] instanceof WebGPUDeviceBuffer)
-                this._data[index]._removeCacheShaderData(this);
+                this._data[index]._removeCacheShaderData(this, Number(index));
             //解除纹理对本 shaderData 的反向登记，避免清理后在 shaderDatas 残留死引用（_onStateChange 会遍历它）
             if (this._data[index] instanceof WebGPUInternalTex)
                 (this._data[index] as WebGPUInternalTex).shaderDatas.delete(this);
