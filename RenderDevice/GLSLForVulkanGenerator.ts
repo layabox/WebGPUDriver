@@ -325,14 +325,19 @@ ${fragmentCode}
 
         uniformMap.forEach(executeUniforms);
 
-        // 添加 新检出的 uniform 
+        // Build the material set from registered declarations and newly discovered uniforms.
+        // 使用已注册声明及新检出的参数构建材质绑定组。
         let appendNewUniform = false;
         {
             collectionUniforms.forEach((value, name) => {
                 if (value.set == undefined) {
+                    const id = Shader3D.propertyNameToID(name);
+                    // An unset binding set does not mean unregistered; keep declared types such as Color.
+                    // 尚未分配绑定组不代表未注册；保留原始类型，避免把 Color 覆盖成 Vector4。
+                    if (materialMap.has(id)) return;
                     appendNewUniform = true;
                     let uniform: UniformProperty = {
-                        id: Shader3D.propertyNameToID(name),
+                        id,
                         propertyName: name,
                         uniformtype: value.type,
                         arrayLength: value.arrayLength || 0
