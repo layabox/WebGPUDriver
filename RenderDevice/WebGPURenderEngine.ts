@@ -112,6 +112,18 @@ export class WebGPURenderEngine extends EventDispatcher implements IRenderEngine
         this.gpuBufferMgr.reduceWriteBufferCalls = value;
     }
 
+    /**
+     * @en Upper bound on wasted upload bytes when merging dirty blocks: a run of uploads may span clean blocks as long as the extra clean blocks do not exceed this ratio times the dirty blocks in the run, so total upload volume is amplified by at most (1 + this value). 0.25 means at most 25% extra bytes. Set 0 to only merge adjacent blocks; reduceWriteBufferCalls forces a single whole-span upload regardless.
+     * @zh 合并脏块上传时允许浪费的比例上限:一段上传可以跨越干净块，只要多传的干净块数不超过该值乘以段内脏块数，上传总量最多放大 (1 + 该值) 倍。0.25 表示最多多传 25% 字节。设为 0 只合并相邻块;reduceWriteBufferCalls 会无视比例整段一次性上传。
+     */
+    get uploadWasteRatio(): number {
+        return this.gpuBufferMgr.uploadWasteRatio;
+    }
+
+    set uploadWasteRatio(value: number) {
+        this.gpuBufferMgr.uploadWasteRatio = value;
+    }
+
     globalId: number;
     objectName: string = 'WebGPURenderEngine';
 
