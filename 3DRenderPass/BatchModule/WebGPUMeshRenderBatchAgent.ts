@@ -502,6 +502,10 @@ export class WebGPUMeshRenderBatchAgent implements IBatchModuleAgent {
     private _canKipCull: number = -1;
 
     appendRenderElement(cullMode: BatchCullMode, cullInfoIndex: number, context: WebGPURenderContext3D): IModuleAgentResource {
+        // Refresh all passes when nodes changed between frames.
+        // 帧间节点变化时，刷新本帧各通道的剔除结果。
+        if (this._checkCPUCullList.length > 0)
+            this._canKipCull = Stat.loopCount;
         if (Stat.loopCount % 3 != 0 && this._canKipCull != Stat.loopCount) {
             // 跳过了一次 camera 更新， 顺延至下一次
             if (this._cameraChangeMask == Stat.loopCount) {
