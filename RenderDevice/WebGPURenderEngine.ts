@@ -446,6 +446,11 @@ export class WebGPURenderEngine extends EventDispatcher implements IRenderEngine
      */
     private _createScreenRT() {
         if (this._screenRT) {
+            // 颜色纹理来自 swapchain 不能 destroy；但深度纹理是引擎自己分配的，
+            // resize 时显式销毁，避免旧深度纹理只靠 GC 回收
+            const oldDepth = this._screenRT._depthTexture;
+            this._screenRT._depthTexture = null;
+            oldDepth?.dispose(true);
             this._screenRT.dispose(false);
         }
         this._screenRT =
