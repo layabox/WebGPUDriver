@@ -170,7 +170,8 @@ export class WebGPUTextureContext implements ITextureContext {
 
         const pixelByteSize = this._getGPUTexturePixelByteSize(format);
         const gpuTextureFormat = this._getGPUTextureFormat(format, useSRGBExt);
-        const textureDescriptor = this._getGPUTextureDescriptor(dimension, width, height, gpuTextureFormat, depth, generateMipmap, 1, this._isCompressTexture(format));
+        // 2D 数组纹理的单层可能经 createRenderTargetFromArrayLayer 作为渲染目标，需要 RENDER_ATTACHMENT；3D 纹理不能作为附件
+        const textureDescriptor = this._getGPUTextureDescriptor(dimension, width, height, gpuTextureFormat, depth, generateMipmap, 1, this._isCompressTexture(format), dimension === TextureDimension.Texture2DArray);
         if (generateMipmap)
             textureDescriptor.mipLevelCount = 1 + Math.log2(Math.max(width, height)) | 0;
         textureDescriptor.label = 'texture array';
@@ -591,7 +592,7 @@ export class WebGPUTextureContext implements ITextureContext {
     }
 
     private _getGPUTextureDescriptor(dimension: TextureDimension, width: number, height: number,
-        gpuFormat: WebGPUTextureFormat, layerCount: number, generateMipmap: boolean, multiSamples: number, isCompressTexture: boolean): GPUTextureDescriptor {
+        gpuFormat: WebGPUTextureFormat, layerCount: number, generateMipmap: boolean, multiSamples: number, isCompressTexture: boolean, renderAttachment: boolean = false): GPUTextureDescriptor {
         const textureSize = {
             width: width,
             height: height,
@@ -599,7 +600,8 @@ export class WebGPUTextureContext implements ITextureContext {
         };
         const canCopy = !isCompressTexture;
         let usage = GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST;
-        if (canCopy)
+        // RENDER_ATTACHMENT 只给真正作为渲染目标的纹理：所有普通纹理都带该用法会阻止驱动对只读纹理做内存优化
+        if (canCopy && renderAttachment)
             usage |= GPUTextureUsage.RENDER_ATTACHMENT;
 
         let dimensionType: WebGPUTextureDimension;
@@ -1525,7 +1527,7 @@ export class WebGPUTextureContext implements ITextureContext {
         //     gammaCorrection = 2.2;
         const pixelByteSize = this._getGPURenderTexturePixelByteSize(colorFormat);
         const gpuColorFormat = this._getGPURenderTargetFormat(colorFormat, sRGB, storage);
-        const gpuColorDescriptor = this._getGPUTextureDescriptor(TextureDimension.Tex2D, width, height, gpuColorFormat, 1, generateMipmap, multiSamples, false);
+        const gpuColorDescriptor = this._getGPUTextureDescriptor(TextureDimension.Tex2D, width, height, gpuColorFormat, 1, generateMipmap, multiSamples, false, true);
         gpuColorDescriptor.usage = GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT;
         if (multiSamples === 1) {
             gpuColorDescriptor.usage |= GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST;
@@ -1551,7 +1553,7 @@ export class WebGPUTextureContext implements ITextureContext {
         internalRT._textures[0].statisAsRenderTexture();
         internalRT._textures[0].gpuMemory = this._getGPURenderTextureMemorySize(width, height, gpuColorFormat, internalRT._textures[0].mipmap, pixelByteSize) * multiSamples;
         if (multiSamples > 1) {
-            const gpuColorDescriptor = this._getGPUTextureDescriptor(TextureDimension.Tex2D, width, height, gpuColorFormat, 1, generateMipmap, 1, false);
+            const gpuColorDescriptor = this._getGPUTextureDescriptor(TextureDimension.Tex2D, width, height, gpuColorFormat, 1, generateMipmap, 1, false, true);
             gpuColorDescriptor.usage = GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST;
             const gpuColorTexture = this._engine.getDevice().createTexture(gpuColorDescriptor);
             internalRT._texturesResolve.push(new WebGPUInternalTex(width, height, 1, TextureDimension.Tex2D, generateMipmap, 1, useSRGBExt, gammaCorrection));
