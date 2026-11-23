@@ -482,5 +482,7 @@ export class WebGPURenderEngine extends EventDispatcher implements IRenderEngine
         this.event('endFrame');
         this._framePassCount = 0;
         WebGPUShaderData.endFrame();
+        // 帧末节流清扫管线/布局缓存的长期未用条目（LRU 上限）
+        this.pipelineCache?.sweep();
     }
 }

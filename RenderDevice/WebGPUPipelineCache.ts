@@ -1,3 +1,4 @@
+import { Stat } from "../../../utils/Stat";
 import { WebGPUComputeShaderInstance } from "./compute/WebGPUComputeShaderInstance";
 import { WebGPUBindGroup } from "./WebGPUBindGroupCache";
 import { WebGPUInternalRT } from "./WebGPUInternalRT";
@@ -28,10 +29,57 @@ export class WebGPUPipelineCache {
 
     private computePipelineCache: Map<string, GPUComputePipeline> = new Map();
 
+    // 与三个 cache 平行的最近使用帧号，供节流扫描做 LRU 驱逐
+    private _layoutLastUsed: Map<string, number> = new Map();
+    private _pipelineLastUsed: Map<string, number> = new Map();
+    private _computeLastUsed: Map<string, number> = new Map();
+
+    /** 超过该帧数未被命中的条目在节流扫描时驱逐 */
+    unusedFrameThreshold: number = 600;
+    /** 扫描间隔（帧），避免空闲帧全量遍历 */
+    sweepIntervalFrames: number = 120;
+    /** 每个 cache 的条目数上限，超出时按 LRU 驱逐；<=0 不受限 */
+    maxEntriesPerCache: number = 2048;
+
     clearCache() {
         this.pipelineCache.clear();
         this.computePipelineCache.clear();
         this.pipelineLayoutCache.clear();
+        this._pipelineLastUsed.clear();
+        this._computeLastUsed.clear();
+        this._layoutLastUsed.clear();
+    }
+
+    /**
+     * 帧末节流清扫：驱逐长期未用条目并按 LRU 上限收缩，避免管线/布局缓存无限增长。
+     * 由 WebGPURenderEngine.endFrame 驱动。
+     */
+    sweep(): void {
+        const frame = Stat.loopCount;
+        if ((frame % this.sweepIntervalFrames) !== 0)
+            return;
+        this._sweepMap(this.pipelineLayoutCache, this._layoutLastUsed, frame);
+        this._sweepMap(this.pipelineCache, this._pipelineLastUsed, frame);
+        this._sweepMap(this.computePipelineCache, this._computeLastUsed, frame);
+    }
+
+    private _sweepMap<T>(cache: Map<string, T>, lastUsed: Map<string, number>, frame: number): void {
+        const threshold = this.unusedFrameThreshold;
+        cache.forEach((_v, key) => {
+            if (frame - (lastUsed.get(key) ?? 0) > threshold)
+                cache.delete(key);
+        });
+        const max = this.maxEntriesPerCache;
+        if (max > 0 && cache.size > max) {
+            const entries: [string, number][] = [];
+            lastUsed.forEach((f, key) => { if (cache.has(key)) entries.push([key, f]); });
+            entries.sort((a, b) => a[1] - b[1]);
+            const removeCount = cache.size - max;
+            for (let i = 0; i < removeCount; i++)
+                cache.delete(entries[i][0]);
+        }
+        // 同步清理 lastUsed，避免与 cache 不一致地膨胀
+        lastUsed.forEach((_f, key) => { if (!cache.has(key)) lastUsed.delete(key); });
     }
 
     private getPipelineLayoutCacheKey(bindGroups: Map<number, WebGPUBindGroup>) {
@@ -53,6 +101,7 @@ export class WebGPUPipelineCache {
 
         const cacheKey = this.getPipelineLayoutCacheKey(bindGroups);
         if (this.pipelineLayoutCache.has(cacheKey)) {
+            this._layoutLastUsed.set(cacheKey, Stat.loopCount);
             return this.pipelineLayoutCache.get(cacheKey);
         }
 
@@ -73,6 +122,7 @@ export class WebGPUPipelineCache {
         let layout = new WebGPUPipelineLayout(pipelineLayout);
 
         this.pipelineLayoutCache.set(cacheKey, layout);
+        this._layoutLastUsed.set(cacheKey, Stat.loopCount);
 
         return layout;
     }
@@ -87,6 +137,7 @@ export class WebGPUPipelineCache {
         // 生成描述性键
         const descKey = `${info.geometry.getStateCacheID()}_${info.blendState.key}_${info.depthStencilState?.id || 0}_${info.cullMode}_${info.frontFace}_${shaderInstance._id}_${layout.id}_${renderTarget.stateCacheID}`;
         if (this.pipelineCache.has(descKey)) {
+            this._pipelineLastUsed.set(descKey, Stat.loopCount);
             return this.pipelineCache.get(descKey);
         }
 
@@ -167,6 +218,7 @@ export class WebGPUPipelineCache {
 
         let pipeline = device.createRenderPipeline(descriptor);
         this.pipelineCache.set(descKey, pipeline);
+        this._pipelineLastUsed.set(descKey, Stat.loopCount);
 
         return pipeline;
     }
@@ -179,6 +231,7 @@ export class WebGPUPipelineCache {
         // 生成描述性键
         const descKey = `${shaderInstance._id}_${layout.id}_${kernal}`;
         if (this.computePipelineCache.has(descKey)) {
+            this._computeLastUsed.set(descKey, Stat.loopCount);
             return this.computePipelineCache.get(descKey);
         }
 
@@ -188,6 +241,7 @@ export class WebGPUPipelineCache {
 
         let pipeline = device.createComputePipeline(descriptor);
         this.computePipelineCache.set(descKey, pipeline);
+        this._computeLastUsed.set(descKey, Stat.loopCount);
         return pipeline;
     }
 
