@@ -56,6 +56,7 @@ export class WebGPUMeshInstanceUtil {
      * @en Whether to merge into a large buffer.
      */
     static mergeBigBuffer: boolean = true;
+    private static _warnedNoCPUCopy: boolean = false;
     /**
      * @zh 获取并绑定实例化所需的缓冲状态。
      * @en Get and bind the buffer state needed for instanced rendering.
@@ -78,7 +79,16 @@ export class WebGPUMeshInstanceUtil {
         const oriBufferState = oriGeometry.bufferState;
         let vertexArray: WebGPUVertexBuffer[];
         let indexBuffer: WebGPUIndexBuffer;
-        if (WebGPUMeshInstanceUtil.mergeBigBuffer) {
+        // 合并大缓冲需要读取源缓冲的 CPU 副本（buffer 字段）。未保留（keepCPUData=false 或已 releaseCPUData）
+        // 时回退为直接使用原缓冲，避免空指针；实例化仍然成立，只是不合并进大缓冲。
+        const mergeVertex = oriBufferState._vertexBuffers[0];
+        const mergeIndex = oriGeometry.bufferState._bindedIndexBuffer;
+        const canMerge = WebGPUMeshInstanceUtil.mergeBigBuffer && !!(mergeVertex && mergeVertex.buffer && mergeIndex && mergeIndex.buffer);
+        if (WebGPUMeshInstanceUtil.mergeBigBuffer && !canMerge && !WebGPUMeshInstanceUtil._warnedNoCPUCopy) {
+            WebGPUMeshInstanceUtil._warnedNoCPUCopy = true;
+            console.warn('WebGPU: GPU batch big-buffer merge skipped: source buffer CPU copy is not retained (keepCPUData=false or released). Falling back to original buffers.');
+        }
+        if (canMerge) {
             let v2 = Vector2.TEMP;
             let info = MergeMeshUtil.getMergeInfo(oriGeometry, newGeometry, v2);
             vertexArray = [info.vertexBuffer];
@@ -967,6 +977,10 @@ export class BatchMergeVertexInfo {
             indexOffsetCount.x = this._cacheIndexInfo.get(MergeIndexBuffer.globalId);
             return;
         }
+        // 仅未缓存（需要真正读取 CPU 副本）时才要求保留；已缓存的 mesh 之后即使释放也安全
+        if (!MergVertexBuffer.buffer || !MergeIndexBuffer.buffer) {
+            throw new Error('WebGPU BatchMergeVertexInfo.addMesh: source buffer CPU copy is not retained (keepCPUData=false or releaseCPUData() was called). Enable keepCPUData before upload to use big-buffer merge.');
+        }
         if (needmergeVertex) {
             this._cacheVertexInfo.set(MergVertexBuffer.globalId, this._curVertexCount);
             let addVertexCount = MergVertexBuffer.buffer.byteLength / 4 / this.vertexStride;
@@ -1039,6 +1053,9 @@ export class MergeMeshUtil {
         let stateInfo = mergeGeometry.getStateCacheID();
         let mergeVertex = mergeGeometry._bufferState._vertexBuffers[0];
         let mergeIndex = mergeGeometry._bufferState._bindedIndexBuffer;
+        // 已进入合并路径说明源缓冲保留了 CPU 副本：保持 keepCPUData，之后重新上传仍会保留，避免合批中途失效
+        mergeVertex.keepCPUData = true;
+        mergeIndex.keepCPUData = true;
         let mergeInfo: BatchMergeVertexInfo;
         let indexByteScale = 1;
         if (mergeGeometry.indexFormat == IndexFormat.UInt16) {
@@ -1068,6 +1085,9 @@ export class MergeMeshUtil {
         let stateInfo = mergeGeometry.getStateCacheID();
         let mergeVertex = mergeGeometry._bufferState._vertexBuffers[0];
         let mergeIndex = mergeGeometry._bufferState._bindedIndexBuffer;
+        // 已进入合并路径说明源缓冲保留了 CPU 副本：保持 keepCPUData，之后重新上传仍会保留，避免合批中途失效
+        mergeVertex.keepCPUData = true;
+        mergeIndex.keepCPUData = true;
         let mergeInfo: BatchMergeVertexInfo;
         let indexByteScale = 1;
         if (mergeGeometry.indexFormat == IndexFormat.UInt16) {
