@@ -1572,7 +1572,7 @@ export class WebGPUTextureContext implements ITextureContext {
         if (depthStencilFormat !== RenderTargetFormat.None) {
             const pixelByteSize = this._getGPURenderTexturePixelByteSize(depthStencilFormat);
             const gpuDepthFormat = this._getGPURenderTargetFormat(depthStencilFormat, false, storage);
-            const gpuDepthDescriptor = this._getGPUTextureDescriptor(TextureDimension.Tex2D, width, height, gpuDepthFormat, 1, false, multiSamples, false);
+            const gpuDepthDescriptor = this._getGPUTextureDescriptor(TextureDimension.Tex2D, width, height, gpuDepthFormat, 1, false, multiSamples, false, true);
             gpuDepthDescriptor.usage = GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT;
             gpuDepthDescriptor.label = 'renderTarget depth';
             const gpuDepthTexture = this._engine.getDevice().createTexture(gpuDepthDescriptor);
@@ -1602,11 +1602,16 @@ export class WebGPUTextureContext implements ITextureContext {
         }
     }
 
+    /** 屏幕深度/模板格式：默认 depth24plus_stencil8；配置为 None 时整个屏幕不分配深度纹理 */
+    private _getScreenDepthStencilFormat(): RenderTargetFormat {
+        return this._engine._config.screenDepthStencilFormat ?? RenderTargetFormat.DEPTHSTENCIL_24_8;
+    }
+
     createScreenRenderTargetInternal(width: number, height: number, colorFormat: RenderTargetFormat, sRGB: boolean): InternalRenderTarget {
         const useSRGBExt = this._isSRGBFormat(colorFormat) || (sRGB && this._supportSRGB(colorFormat, false));
         const pixelByteSize = this._getGPURenderTexturePixelByteSize(colorFormat);
         const gpuColorFormat = this._getGPURenderTargetFormat(colorFormat, sRGB, false);
-        const depthStencilFormat = RenderTargetFormat.DEPTHSTENCIL_24_8;
+        const depthStencilFormat = this._getScreenDepthStencilFormat();
         const internalRT = new WebGPUInternalRT(colorFormat, depthStencilFormat, false, false, 1, useSRGBExt);
         internalRT._textures.push(new WebGPUInternalTex(width, height, 1, TextureDimension.Tex2D, false, 1, useSRGBExt, 1.0));
         internalRT._textures[0].format = colorFormat;
@@ -1624,16 +1629,31 @@ export class WebGPUTextureContext implements ITextureContext {
             return;
         }
 
+        const depthStencilFormat = this._getScreenDepthStencilFormat();
+        if (depthStencilFormat === RenderTargetFormat.None) {
+            // 配置为无深度：释放已有深度纹理，屏幕 RT 不再带深度附件
+            const oldNone = internalRT._depthTexture;
+            if (oldNone) {
+                oldNone.dispose();
+                internalRT._depthTexture = null;
+            }
+            if (internalRT.depthStencilFormat !== RenderTargetFormat.None) {
+                internalRT.depthStencilFormat = RenderTargetFormat.None;
+                internalRT._getCacheInfo();
+            }
+            return;
+        }
+
         const oldDepthTexture = internalRT._depthTexture;
-        if (oldDepthTexture && oldDepthTexture.width === width && oldDepthTexture.height === height) {
+        if (oldDepthTexture && oldDepthTexture.width === width && oldDepthTexture.height === height
+            && internalRT.depthStencilFormat === depthStencilFormat) {
             return;
         }
         oldDepthTexture?.dispose();
 
-        const depthStencilFormat = RenderTargetFormat.DEPTHSTENCIL_24_8;
         const depthPixelByteSize = this._getGPURenderTexturePixelByteSize(depthStencilFormat);
         const gpuDepthFormat = this._getGPURenderTargetFormat(depthStencilFormat, false, false);
-        const gpuDepthDescriptor = this._getGPUTextureDescriptor(TextureDimension.Tex2D, width, height, gpuDepthFormat, 1, false, 1, false);
+        const gpuDepthDescriptor = this._getGPUTextureDescriptor(TextureDimension.Tex2D, width, height, gpuDepthFormat, 1, false, 1, false, true);
         gpuDepthDescriptor.usage = GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT;
         gpuDepthDescriptor.label = "screen depth stencil";
 

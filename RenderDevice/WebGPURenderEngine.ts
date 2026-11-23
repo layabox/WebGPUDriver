@@ -50,6 +50,13 @@ export class WebGPUConfig {
      */
     depthStencilFormat = WebGPUTextureFormat.depth24plus_stencil8;
     /**
+     * 屏幕渲染目标的深度/模板格式。默认 depth24plus_stencil8（与原来一致，整块全屏深度纹理）。
+     * 纯 2D 场景可设为 RenderTargetFormat.None，跳过屏幕深度纹理分配，节省一块全屏显存。
+     * @en Depth/stencil format of the screen render target. Set to RenderTargetFormat.None to skip
+     * allocating the full-screen depth texture (useful for pure-2D canvases).
+     */
+    screenDepthStencilFormat: RenderTargetFormat = RenderTargetFormat.DEPTHSTENCIL_24_8;
+    /**
      * multi sample（msaa = 4x）
      */
     msaa = false;
