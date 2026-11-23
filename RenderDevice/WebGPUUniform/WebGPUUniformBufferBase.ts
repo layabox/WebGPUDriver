@@ -108,6 +108,7 @@ export class WebGPUUniformBufferDescriptor implements IUniformLayout {
         let infos = strucbuffer.info;
         this._byteLength = strucbuffer.buffer.length;
         this._byteLength = (Math.ceil(this._byteLength / 16)) * 16;//ubo最小16的倍数
+        let slot = 0;
         for (const [key, value] of uniforms) {
             let offset, viewByteLength, size, alignStride;
             size = this._getsize(value.uniformtype);
@@ -134,6 +135,7 @@ export class WebGPUUniformBufferDescriptor implements IUniformLayout {
 
             let uniform: UniformLayoutItem = {
                 index: key,
+                slot: slot++,
                 view: null,
                 size: size,
                 alignStride: alignStride,

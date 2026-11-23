@@ -14,8 +14,8 @@ import { TypedArrayType } from "../../../../../ILaya";
  */
 export class WebGPUSubUniformBuffer extends UniformBufferBlock implements IWebGPUUniformBuffer {
     private _observers: Set<WebGPUShaderData> = new Set(); // 搬迁观察者(≠ lifecycle owner)
-    // per-block 视图,key = uniform.index。descriptor 按 cacheName 全局共享,view 是 per-instance 的,不能再写在共享描述符项(u.view)上
-    private _views: Map<number, any> = new Map();
+    // per-block 视图,索引为 uniform.slot(dense ordinal)。descriptor 按 cacheName 全局共享,view 是 per-instance 的,不能再写在共享描述符项(u.view)上
+    private _views: TypedArrayType[] = [];
     private _GPUBindGroupEntry: GPUBindGroupEntry;
     globalId = WebGPUGlobal.getId(this);             // BindGroup cache key,必须初始化;getId 每次返回新 id
     readonly bindGroupResourceVersion = { value: 0 };
@@ -51,21 +51,23 @@ export class WebGPUSubUniformBuffer extends UniformBufferBlock implements IWebGP
     clearObserver(sd: WebGPUShaderData): void { this.removeObserver(sd); }
 
     private _rebuildViews() {
-        this._views.clear();
+        const uniformCount = this.descriptor.uniforms.size;
+        this._views.length = uniformCount;
         this.descriptor.uniforms.forEach(u => {
             const size = u.viewByteLength / u.dataView.BYTES_PER_ELEMENT;
-            this._views.set(u.index, new u.dataView(this.cluster.data, u.offset + this.offset, size));
+            this._views[u.slot] = new u.dataView(this.cluster.data, u.offset + this.offset, size);
         });
     }
 
     /** 描述符共享,view 归块所有:写入器经此取本块 view,不再读共享描述符项的 u.view */
     protected _getView(uniform: UniformLayoutItem): TypedArrayType {
-        return this._views.get(uniform.index);
+        return this._views[uniform.slot];
     }
 
     /** @internal 供外部持有布局项的直写方(如蒙皮)按 index 取本块 view;relocation 后 _views 重建,须每帧重读 */
     getUniformView(index: number): TypedArrayType {
-        return this._views.get(index);
+        const u = this.descriptor.uniforms.get(index);
+        return u ? this._views[u.slot] : null;
     }
 
     private _resetBindEntry() {
@@ -120,7 +122,7 @@ export class WebGPUSubUniformBuffer extends UniformBufferBlock implements IWebGP
         this._observers.clear();
         observers.forEach(observer => observer._removeBorrowedSubUniformBuffer(this));
         super._onFreed(); // 只把 descriptor 引用置 null,共享 descriptor 不在此 destroy
-        this._views.clear();
+        this._views.length = 0;
         this._GPUBindGroupEntry = null;
     }
     // 不 override destroy():释放全走基类 UniformBufferBlock.destroy()→manager.freeBlock→_onFreed
