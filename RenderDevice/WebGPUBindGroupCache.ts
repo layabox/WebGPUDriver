@@ -176,21 +176,27 @@ export class WebGPUBindGroupCache {
     }
 
     /** 未使用兜底：超过该帧数未被命中的条目在节流扫描时驱逐（防御永久有效但已无用的条目） */
-    private static readonly UnusedFrameThreshold: number = 600;
+    unusedFrameThreshold: number = 600;
     /** 未使用扫描间隔（帧），避免空闲帧也全量遍历 */
-    private static readonly UnusedSweepInterval: number = 120;
+    sweepIntervalFrames: number = 120;
+    /**
+     * bindGroupCache 条目数上限：超出时在扫描中按 LRU（lastUsedFrame 最旧优先）驱逐，
+     * 防止材质/纹理组合很多的长驻场景里缓存无限增长。<=0 表示不受限。
+     * @en Max bindGroupCache entries; excess entries are evicted LRU-first during sweeps. <=0 disables the bound.
+     */
+    maxBindGroupEntries: number = 4096;
 
     /**
      * @internal 清扫失效条目：引用的纹理/缓冲底层已被更换或销毁的缓存 bindGroup 就此驱逐，
      * 仅剩的 JS 引用一并释放，底层 GPUBindGroup 交由 WebGPU 实现回收。
      * 保留 layoutCache（布局可复用）；无待清扫标记且未到扫描间隔的空闲帧不遍历缓存。
-     * 另以节流方式兜底驱逐长期未被命中的条目。
+     * 另以节流方式兜底驱逐长期未被命中的条目，并按 maxBindGroupEntries 做 LRU 上限清理。
      */
     clearInvalidGroups(): void {
         const frame = Stat.loopCount;
         const sweepInvalid = this._invalidGroupsPending;
         this._invalidGroupsPending = false;
-        const sweepUnused = (frame % WebGPUBindGroupCache.UnusedSweepInterval) === 0;
+        const sweepUnused = (frame % this.sweepIntervalFrames) === 0;
         if (!sweepInvalid && !sweepUnused)
             return;
         this.bindGroupCache.forEach((group, key) => {
@@ -198,11 +204,26 @@ export class WebGPUBindGroupCache {
                 this.bindGroupCache.delete(key);
                 return;
             }
-            if (sweepUnused && frame - group.lastUsedFrame > WebGPUBindGroupCache.UnusedFrameThreshold)
+            if (sweepUnused && frame - group.lastUsedFrame > this.unusedFrameThreshold)
                 this.bindGroupCache.delete(key);
         });
-        if (sweepInvalid || sweepUnused)
+        if (sweepInvalid || sweepUnused) {
+            this._trimToMaxEntries();
             this._removeOrphanedLayoutInfos();
+        }
+    }
+
+    /** 超出 maxBindGroupEntries 时按最久未使用（lastUsedFrame 最小）驱逐，收回 JS 侧对 GPUBindGroup 的引用 */
+    private _trimToMaxEntries(): void {
+        const max = this.maxBindGroupEntries;
+        if (max <= 0 || this.bindGroupCache.size <= max)
+            return;
+        const entries: WebGPUBindGroup[] = [];
+        this.bindGroupCache.forEach(group => entries.push(group));
+        entries.sort((a, b) => a.lastUsedFrame - b.lastUsedFrame);
+        const removeCount = this.bindGroupCache.size - max;
+        for (let i = 0; i < removeCount; i++)
+            this.bindGroupCache.delete(entries[i].cacheKey);
     }
 
     /**
