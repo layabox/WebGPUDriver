@@ -296,5 +296,7 @@ export function doPremultiplyAlpha(device: GPUDevice, tex: WebGPUInternalTex,
 
         const commandBuffer = encoder.finish();
         device.queue.submit([commandBuffer]);
+        // 临时贴图只在本次提交中使用，提交后立即销毁，避免每次预乘都泄漏一块同尺寸 GPU 显存
+        textureTemp.destroy();
     }
 }
