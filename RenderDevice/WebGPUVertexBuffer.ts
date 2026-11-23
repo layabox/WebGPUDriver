@@ -28,7 +28,18 @@ export class WebGPUVertexBuffer implements IVertexBuffer, IGPUBuffer {
         }
     }
 
-    buffer: ArrayBuffer;
+    /**
+     * 上传后保留的 CPU 副本（指向 setData 传入的 ArrayBuffer）。
+     * @en CPU copy retained after upload (references the ArrayBuffer passed to setData).
+     * 默认不保留：WebGPU 上传后不再需要 CPU 数据，保留会让 JS 堆长期持有与 GPU 副本等大的内存。
+     * 仅当显式置 keepCPUData=true（如需要 CPU 侧读回/合批的缓冲）时才在 setData 中赋值。
+     */
+    buffer: ArrayBuffer = null;
+    /**
+     * @zh 是否在 setData 后保留 CPU 副本（buffer 字段）。默认 false，不保留以节省内存。
+     * @en Whether to retain the CPU copy (buffer field) after setData. Default false: do not retain, to save memory.
+     */
+    keepCPUData: boolean = false;
     //绑定信息
     verteBufferLayout: GPUVertexBufferLayout;
     //缓存信息
@@ -132,11 +143,20 @@ export class WebGPUVertexBuffer implements IVertexBuffer, IGPUBuffer {
         const needSubData: boolean = dataStartIndex !== 0 || dataCount !== Number.MAX_SAFE_INTEGER;
         if (needSubData) {
             this.source.setDataEx(buffer, dataStartIndex, dataCount, bufferOffset);
-            this.buffer = buffer;
         } else {
             this.source.setData(buffer, bufferOffset);
-            this.buffer = buffer;
         }
+        // 仅在显式要求时保留 CPU 副本，避免 WebGPU 后端长期持有与 GPU 副本等大的 JS 堆内存
+        if (this.keepCPUData)
+            this.buffer = buffer;
+    }
+
+    /**
+     * 释放保留的 CPU 副本（若有）。上传完成后不再需要 CPU 数据时调用，可立即释放 JS 堆内存。
+     * @en Release the retained CPU copy (if any). Call after upload when the CPU data is no longer needed.
+     */
+    releaseCPUData(): void {
+        this.buffer = null;
     }
 
     setDataLength(byteLength: number): void {
@@ -154,6 +174,7 @@ export class WebGPUVertexBuffer implements IVertexBuffer, IGPUBuffer {
         } else {
             this.source.release();
         }
+        this.releaseCPUData();
 
         // todo remove cache
         this._vertexDeclaration = null;
