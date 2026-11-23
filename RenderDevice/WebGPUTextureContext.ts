@@ -1734,19 +1734,66 @@ export class WebGPUTextureContext implements ITextureContext {
     }
 
     createRenderTargetArrayInternal(width: number, height: number, depth: number, colorFormat: RenderTargetFormat, depthStencilFormat: RenderTargetFormat, generateMipmap: boolean, sRGB: boolean, multiSamples: number): InternalRenderTarget {
-        throw new NotImplementedError();
+        if (multiSamples > 1)
+            throw new Error("WebGPU: MSAA is not supported for Texture2DArray render targets.");
+        const device = this._engine.getDevice();
+        generateMipmap = generateMipmap && this._canGenerateMipmapByFormat(colorFormat);
+        const useSRGBExt = this._isSRGBFormat(colorFormat) || (sRGB && this._supportSRGB(colorFormat, generateMipmap));
+        const pixelByteSize = this._getGPURenderTexturePixelByteSize(colorFormat);
+        const gpuColorFormat = this._getGPURenderTargetFormat(colorFormat, sRGB, false);
+        // 2D 数组渲染目标：整张 array 分配为一张 GPUTexture，渲染时通过带 baseArrayLayer 的视图作为附件
+        // （对应 WebGL 的 framebufferTextureLayer，是 WebGPU 2d-array 的原生用法）
+        const colorDescriptor = this._getGPUTextureDescriptor(TextureDimension.Texture2DArray, width, height, gpuColorFormat, depth, generateMipmap, 1, false, true);
+        colorDescriptor.usage = GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST;
+        colorDescriptor.label = 'renderTarget array color';
+        const gpuColorTexture = device.createTexture(colorDescriptor);
+        const colorTex = new WebGPUInternalTex(width, height, depth, TextureDimension.Texture2DArray, generateMipmap, 1, useSRGBExt, 1.0);
+        colorTex.format = colorFormat;
+        colorTex.resource = gpuColorTexture;
+        colorTex._webGPUFormat = gpuColorFormat;
+        colorTex.statisAsRenderTexture();
+        colorTex.gpuMemory = this._getGPUTextureMemorySize(width, height, depth, TextureDimension.Texture2DArray, gpuColorFormat, generateMipmap, pixelByteSize);
+
+        const internalRT = new WebGPUInternalRT(colorFormat, depthStencilFormat, false, generateMipmap, 1, useSRGBExt, undefined, device);
+        internalRT._textures = [colorTex];
+
+        if (depthStencilFormat !== RenderTargetFormat.None) {
+            // 深度同样按 array 分配，每层独立深度，附件视图在 getDescriptor 时按层创建
+            const depthPixelByteSize = this._getGPURenderTexturePixelByteSize(depthStencilFormat);
+            const gpuDepthFormat = this._getGPURenderTargetFormat(depthStencilFormat, false, false);
+            const depthDescriptor = this._getGPUTextureDescriptor(TextureDimension.Texture2DArray, width, height, gpuDepthFormat, depth, false, 1, false, true);
+            depthDescriptor.usage = GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT;
+            depthDescriptor.label = 'renderTarget array depth';
+            const gpuDepthTexture = device.createTexture(depthDescriptor);
+            const depthTex = new WebGPUInternalTex(width, height, depth, TextureDimension.Texture2DArray, false, 1, false, 1);
+            depthTex.format = depthStencilFormat;
+            depthTex.resource = gpuDepthTexture;
+            depthTex._webGPUFormat = gpuDepthFormat;
+            depthTex.statisAsRenderTexture();
+            depthTex.gpuMemory = this._getGPUTextureMemorySize(width, height, depth, TextureDimension.Texture2DArray, gpuDepthFormat, false, depthPixelByteSize);
+            internalRT._depthTexture = depthTex;
+        }
+        internalRT._getCacheInfo();
+        return internalRT;
     }
     createRenderTargetCubeInternal(size: number, colorFormat: RenderTargetFormat, depthStencilFormat: RenderTargetFormat, generateMipmap: boolean, sRGB: boolean, multiSamples: number): InternalRenderTarget {
         throw new NotImplementedError();
     }
     bindRenderTarget(renderTarget: InternalRenderTarget, faceIndex?: number): void {
-        throw new NotImplementedError();
+        // WebGPU 没有全局 FBO 绑定：数组渲染目标只需记录层号，
+        // 渲染通道描述符会在 WebGPURenderPassHelper.getDescriptor 中按层生成附件视图
+        const rt = renderTarget as WebGPUInternalRT;
+        const colorTex = rt && rt._textures && rt._textures[0];
+        if (faceIndex !== undefined && colorTex && colorTex.dimension === TextureDimension.Texture2DArray)
+            rt._arrayLayerIndex = faceIndex;
     }
     bindoutScreenTarget(): void {
-        throw new NotImplementedError();
+        // WebGPU 下屏幕目标由 RenderContext.setRenderTarget 设置，无需全局解绑
     }
     unbindRenderTarget(renderTarget: InternalRenderTarget): void {
-        throw new NotImplementedError();
+        const rt = renderTarget as WebGPUInternalRT;
+        if (rt && rt._arrayLayerIndex >= 0)
+            rt._arrayLayerIndex = -1;
     }
     /**
      * @deprecated 请使用readRenderTargetPixelDataAsync函数代替
