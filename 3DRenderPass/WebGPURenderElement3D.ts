@@ -548,17 +548,17 @@ export class WebGPURenderElement3D implements IRenderElement3D, IRenderPipelineI
     destroy() {
         //WebGPUGlobal.releaseId(this);
         this._materialUBO = null;
-        const bindGroupCache = WebGPURenderEngine._instance.bindGroupCache;
-        if (bindGroupCache) {
-            this._passRenderInfo.forEach(passInfo => {
-                passInfo.drawInfos.forEach(info => {
-                    bindGroupCache.releaseGroup(info.nodeBindGroup);
-                    bindGroupCache.releaseGroup(info.matBindGroup);
-                    info.nodeBindGroup = null;
-                    info.matBindGroup = null;
-                });
+        //只释放本元素的引用，不从 bindGroupCache 驱逐：bindGroup 可能被其他元素共享（如同材质），驱逐会导致重复创建。
+        //元素独占的条目在其 UBO 块释放时失效，由帧末清扫回收
+        //Only drop this element's references; never evict from the cache here. Groups may be shared (e.g. same
+        //material), so eviction makes the next request build a duplicate. Element-owned groups are invalidated when
+        //their UBO block is freed and swept at frame end.
+        this._passRenderInfo.forEach(passInfo => {
+            passInfo.drawInfos.forEach(info => {
+                info.nodeBindGroup = null;
+                info.matBindGroup = null;
             });
-        }
+        });
         this._passRenderInfo.clear();
     }
 }

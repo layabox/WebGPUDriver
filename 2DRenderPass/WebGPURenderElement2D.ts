@@ -720,19 +720,17 @@ export class WebGPURenderElement2D implements IRenderElement2D, IRenderPipelineI
      */
     destroy() {
         this.globalShaderData = null;
-        //先把本元素持有的缓存 bindGroup 主动驱逐（O(1)），再释放本地持有：
-        //即使 bindGroupCache 未驱逐，元素不释放则 GPUBindGroup 仍无法被 GC（与 3D 元素 destroy 对齐）
-        const bindGroupCache = WebGPURenderEngine._instance.bindGroupCache;
-        if (bindGroupCache) {
-            this._passRenderInfo.forEach(passInfo => {
-                passInfo.drawInfos.forEach(info => {
-                    bindGroupCache.releaseGroup(info.nodeBindGroup);
-                    bindGroupCache.releaseGroup(info.matBindGroup);
-                    info.nodeBindGroup = null;
-                    info.matBindGroup = null;
-                });
+        //只释放本元素的引用，不从 bindGroupCache 驱逐：node bindGroup 按 cluster 共享、material bindGroup 按材质共享，
+        //驱逐会让仍在使用它的其他元素之外再重建一份重复对象。元素独占的条目在其 UBO 块释放时失效，由帧末清扫回收
+        //Only drop this element's references; never evict from the cache here. Node groups are shared per cluster and
+        //material groups per material, so eviction makes the next request build a duplicate while live elements keep
+        //the old one. Element-owned groups are invalidated when their UBO block is freed and swept at frame end.
+        this._passRenderInfo.forEach(passInfo => {
+            passInfo.drawInfos.forEach(info => {
+                info.nodeBindGroup = null;
+                info.matBindGroup = null;
             });
-        }
+        });
         this._passRenderInfo.clear();
         this._drawPassInfo = null;
         this._drawCacheArray = null;
