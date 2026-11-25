@@ -134,6 +134,7 @@ export class WebGPURenderEngine extends EventDispatcher implements IRenderEngine
         else console.error('WebGPU is not supported by your browser');
 
         this.gpuBufferMgr = new WebGPUBufferManager(this, true);
+        this.reduceWriteBufferCalls = true;
 
         this.shaderCompiler = new WebGPUShaderCompiler();
     }
