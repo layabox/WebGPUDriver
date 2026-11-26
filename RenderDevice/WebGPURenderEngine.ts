@@ -39,8 +39,10 @@ export class WebGPUConfig {
     alphaMode: GPUCanvasAlphaMode = 'opaque';
     /**
      * attach canvans usage
+     * 部分运行时（如 LayaNative、小游戏环境）不暴露 GPUTextureUsage 全局对象，
+     * 此时按 WebGPU 规范取值兜底：COPY_SRC=0x01, RENDER_ATTACHMENT=0x10
      */
-    usage?: GPUTextureUsageFlags = GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC;
+    usage?: GPUTextureUsageFlags = (typeof GPUTextureUsage !== "undefined") ? (GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC) : (0x10 | 0x01);
     /**
      * color space
      */
