@@ -146,18 +146,20 @@ export class WebGPURenderElement2D implements IRenderElement2D, IRenderPipelineI
 
     public set nodeCommonMap(value: string[]) {
         this._valueChangeFlag.setValue(Stat.loopCount, WebGPURenderEngine._instance._framePassCount);
-        //消除之前的影响
-        //判断没有了的uniformMap,删除link
+        value = value ?? [];
+        const data = this._value2DShaderData;
         if (this._nodeCommonMap.length > 0) {
-            this._nodeCommonMap.forEach(element => {
-                if (value.indexOf(element) == -1) {
-                    let unifomrMap = <WebGPUCommandUniformMap>LayaGL.renderDeviceFactory.createGlobalUniformMap(element);
-                    this._value2DShaderData.removeBindGroupChangeLink(element, unifomrMap._idata);
+            if (data) {
+                // Other elements can still subscribe to this ShaderData.
+                for (const name of this._nodeCommonMap) {
+                    if (value.indexOf(name) === -1)
+                        data.removeBindGroupChangeFlag(name, this._value2DBindGroupChangeFlag, this._value2DBindGroupLayoutFlag);
                 }
-            })
+                if (value.length === 0)
+                    data._defineDatas.removeChangeFlagInfo(this._value2DDefChangeFlag);
+            }
             this._nodeCommonMap.length = 0;
         }
-        value = value ? value : [];
         value.forEach(element => {
             this._nodeCommonMap.push(element);
             if (this._value2DShaderData) {
@@ -483,10 +485,10 @@ export class WebGPURenderElement2D implements IRenderElement2D, IRenderPipelineI
      * @param shaderInstance 
      * @param command 
      */
-    protected _bindGroup(context: WebGPURenderContext2D, info: OneDrawCacheInfo, command: WebGPURenderCommandEncoder | WebGPURenderBundle) {
-        //this.bindGroupMap.clear();
+    protected _bindGroup(context: WebGPURenderContext2D, info: OneDrawCacheInfo, command: WebGPURenderCommandEncoder | WebGPURenderBundle, previousMaterialGroup?: WebGPUBindGroup) {
         let shaderInstance = info.shaderInstance;
-        {
+        // Matching adjacent Graphics draws already have this pass group bound.
+        if (!previousMaterialGroup) {
             command.setBindGroup(0, context._passBindGroup);
         }
         {
@@ -516,7 +518,8 @@ export class WebGPURenderElement2D implements IRenderElement2D, IRenderPipelineI
             } else {
                 info.matBindGroup = WebGPUBindGroupCache.emptyBindGroup;
             }
-            command.setBindGroup(2, info.matBindGroup);
+            if (info.matBindGroup !== previousMaterialGroup)
+                command.setBindGroup(2, info.matBindGroup);
         }
         {
             //global TODO
@@ -667,7 +670,7 @@ export class WebGPURenderElement2D implements IRenderElement2D, IRenderPipelineI
      * @param context 
      * @param command 
      */
-    _render(context: WebGPURenderContext2D, command: WebGPURenderCommandEncoder | WebGPURenderBundle) {
+    _render(context: WebGPURenderContext2D, command: WebGPURenderCommandEncoder | WebGPURenderBundle, _previous?: WebGPURenderElement2D) {
         if (this._drawCacheArray && this._drawCacheArray.length == 0) return 0;
 
         if (this._drawCacheArray.length == 1) {
@@ -682,12 +685,12 @@ export class WebGPURenderElement2D implements IRenderElement2D, IRenderPipelineI
         return 0;
     }
 
-    protected _renderByShaderInstance(drawInfo: OneDrawCacheInfo, context: WebGPURenderContext2D, command: WebGPURenderCommandEncoder | WebGPURenderBundle) {
+    protected _renderByShaderInstance(drawInfo: OneDrawCacheInfo, context: WebGPURenderContext2D, command: WebGPURenderCommandEncoder | WebGPURenderBundle, previousMaterialGroup?: WebGPUBindGroup) {
         let shader = drawInfo.shaderInstance;
         if (!shader.complete || !this.geometry)
             return
 
-        this._bindGroup(context, drawInfo, command)
+        this._bindGroup(context, drawInfo, command, previousMaterialGroup);
         let pipelineCache = drawInfo.pipeLineCacheFlag;
         if (drawInfo.shaderChange ||
             compareCahceFlag(context._pipelineChange, pipelineCache) ||
@@ -714,5 +717,9 @@ export class WebGPURenderElement2D implements IRenderElement2D, IRenderPipelineI
      */
     destroy() {
         this.globalShaderData = null;
+        this._passRenderInfo.clear();
+        this._bindGroupMap.clear();
+        this._drawPassInfo = null;
+        this._drawCacheArray = null;
     }
 }

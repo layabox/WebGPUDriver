@@ -260,8 +260,11 @@ export class WebGPURenderContext2D implements IRenderContext2D {
         this._ensurePassBindGroupValid();
         LayaGL.statAgent.recordTimeData(StatElement.T_2DContextPre, Browser.now() - time);
         time = Browser.now();
+        let previous: WebGPURenderElement2D;
         for (let i = 0, n = list.length; i < n; i++) {
-            elements[i]._render(this, this.renderCommand);
+            const element = elements[i];
+            element._render(this, this.renderCommand, previous);
+            previous = element;
         }
         this._submit();
         LayaGL.statAgent.recordTimeData(StatElement.T_2DContextRender, Browser.now() - time);
