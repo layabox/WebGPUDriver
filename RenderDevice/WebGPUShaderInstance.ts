@@ -148,11 +148,13 @@ export class WebGPUShaderInstance implements IShaderInstance {
             }
         }
 
-        if (isWebGEGLSLSupportEnabled(device)) {
+        const nativeGLSL = isWebGEGLSLSupportEnabled(device);
+        if (nativeGLSL && !glslObj.vertexSamplerParams) {
             this._vsShader = createWebGEGLSLShaderModule(device, glslObj.vertex, "vertex", this.name);
-            this._fsShader = createWebGEGLSLShaderModule(device, glslObj.fragment, "fragment", this.name);
         } else {
-            let vertexSpvRes = engine.shaderCompiler.glslang.glsl450_to_spirv(glslObj.vertex, "vertex");
+            let vertexSpvRes = glslObj.vertexSamplerParams
+                ? engine.shaderCompiler.glslang.glsl450_combine_to_spirv(glslObj.vertex, "vertex", true)
+                : engine.shaderCompiler.glslang.glsl450_to_spirv(glslObj.vertex, "vertex");
             if (!vertexSpvRes.success) {
                 let subShader = this._shaderPass._owner;
                 let shader = subShader._owner;
@@ -165,7 +167,21 @@ export class WebGPUShaderInstance implements IShaderInstance {
             }
             let vertexSpirv = new Uint8Array(vertexSpvRes.spirv.buffer, vertexSpvRes.spirv.byteOffset, vertexSpvRes.spirv.byteLength);
 
-            let fragmentSpvRes = engine.shaderCompiler.glslang.glsl450_to_spirv(glslObj.fragment, "fragment");
+            if (!WebGPURenderEngine._instance.useSPRIV) {
+                let vertexWgsl = engine.shaderCompiler.naga.spirv_to_wgsl(vertexSpirv, false);
+                this._vsShader = device.createShaderModule({ label: this.name, code: vertexWgsl });
+            } else {
+                this._vsShader = device.createShaderModule({ label: this.name, spv: vertexSpirv.buffer } as any);
+            }
+            this._logCompilationInfo(this._vsShader, "vertex");
+        }
+
+        if (nativeGLSL && !glslObj.fragmentSamplerParams) {
+            this._fsShader = createWebGEGLSLShaderModule(device, glslObj.fragment, "fragment", this.name);
+        } else {
+            let fragmentSpvRes = glslObj.fragmentSamplerParams
+                ? engine.shaderCompiler.glslang.glsl450_combine_to_spirv(glslObj.fragment, "fragment", true)
+                : engine.shaderCompiler.glslang.glsl450_to_spirv(glslObj.fragment, "fragment");
 
             if (!fragmentSpvRes.success) {
                 let subShader = this._shaderPass._owner;
@@ -180,21 +196,12 @@ export class WebGPUShaderInstance implements IShaderInstance {
             let fragmentSpv = new Uint8Array(fragmentSpvRes.spirv.buffer, fragmentSpvRes.spirv.byteOffset, fragmentSpvRes.spirv.byteLength);
 
             if (!WebGPURenderEngine._instance.useSPRIV) {
-                let vertexWgsl = engine.shaderCompiler.naga.spirv_to_wgsl(vertexSpirv, false);
-                this._vsShader = device.createShaderModule({ label: this.name, code: vertexWgsl });
-            } else {
-                this._vsShader = device.createShaderModule({ label: this.name, spv: vertexSpirv.buffer } as any);
-            }
-
-
-            if (!WebGPURenderEngine._instance.useSPRIV) {
                 let fragmentWgsl = engine.shaderCompiler.naga.spirv_to_wgsl(fragmentSpv, false);
                 this._fsShader = device.createShaderModule({ label: this.name, code: fragmentWgsl });
             } else {
                 this._fsShader = device.createShaderModule({ label: this.name, spv: fragmentSpv.buffer } as any);
             }
 
-            this._logCompilationInfo(this._vsShader, "vertex");
             this._logCompilationInfo(this._fsShader, "fragment");
         }
 

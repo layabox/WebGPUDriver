@@ -385,7 +385,11 @@ ${fragmentCode}
         // culling, so layout and shader bindings stay aligned.
         const ssboBindings = new Map<string, { set: number, binding: number }>();
         const imageBindings = new Map<string, { set: number, binding: number, format: string, access: GPUStorageTextureAccess }>();
-        const uniformStrs = uniformString2(uniformMap, materialMap, useTexArray, collectionUniforms, checkSetNumber, appendSet, ssboBindings, imageBindings);
+        const vertexSamplerParams = collectSamplerArguments(vertexCode, textureNames, useTexArray);
+        const fragmentSamplerParams = collectSamplerArguments(fragmentCode, textureNames, useTexArray);
+        const combinedDeclarations: string[] = vertexSamplerParams || fragmentSamplerParams ? [] : undefined;
+        const uniformStrs = uniformString2(uniformMap, materialMap, useTexArray, collectionUniforms, checkSetNumber, appendSet, ssboBindings, imageBindings, combinedDeclarations);
+        const combinedUniforms = combinedDeclarations?.join("\n");
 
         // Rewrite SSBO blocks in-place: prepend layout(std430, set, binding) to user-written buffer blocks.
         vertexCode = ssboStrings(ssboBindings, vertexCode);
@@ -403,7 +407,7 @@ ${defineStrs}
 
 ${attributeStrs}
 
-${uniformStrs}
+${vertexSamplerParams ? combinedUniforms : uniformStrs}
 
 ${vsStorageStrs}
 
@@ -423,7 +427,7 @@ ${additionDefineStrs}
 
 ${defineStrs}
 
-${uniformStrs}
+${fragmentSamplerParams ? combinedUniforms : uniformStrs}
 
 ${fsStorageStrs}
 
@@ -435,6 +439,8 @@ ${fragmentCode}
         return {
             vertex,
             fragment,
+            vertexSamplerParams,
+            fragmentSamplerParams,
             appendNewUniform
         };
 
@@ -793,7 +799,8 @@ function uniformString2(
     checkSetNumber: number,
     appendSet: number,
     ssboBindings?: Map<string, { set: number, binding: number }>,
-    imageBindings?: Map<string, { set: number, binding: number, format: string, access: GPUStorageTextureAccess }>
+    imageBindings?: Map<string, { set: number, binding: number, format: string, access: GPUStorageTextureAccess }>,
+    combinedDeclarations?: string[]
 ) {
     let res = "";
 
@@ -828,7 +835,9 @@ function uniformString2(
                                 uniformMap = materialMap;
                             }
 
-                            res = `${res}${uniformMapString(uniformMap, uniform.name, uniform.set, binding++, true, collectUniforms).code}\n`;
+                            const block = uniformMapString(uniformMap, uniform.name, uniform.set, binding++, true, collectUniforms).code;
+                            res += block + "\n";
+                            combinedDeclarations?.push(block);
                             break;
                         }
                     case WebGPUBindingInfoType.texture:
@@ -841,6 +850,11 @@ function uniformString2(
                                 uniform.texture.viewDimension = collectUniform.demision || uniform.texture.viewDimension;
                             }
 
+                            if (combinedDeclarations) {
+                                const type = getSamplerTextureType(collectUniform?.samplerType || uniform.texture.sampleType, uniform.texture.viewDimension);
+                                // glslang splits this uniform into the same consecutive texture and sampler slots.
+                                combinedDeclarations.push(`layout(set=${uniform.set}, binding=${binding}) uniform ${type} ${textureName};`);
+                            }
                             let textureType = getDimensionTextureType(uniform.texture?.viewDimension);
 
                             res = `${res}layout(set=${uniform.set}, binding=${binding++}) uniform ${textureType} ${uniform.name};\n`
@@ -884,6 +898,21 @@ function uniformString2(
     return res + samplerDefStrs;
 }
 
+
+// GLSL has already been preprocessed and uniform declarations have been removed.
+function collectSamplerArguments(source: string, textureNames: string[], usedTextures: Set<string>): boolean {
+    const samplerParameter = /[(,]\s*(?:(?:const|in|lowp|mediump|highp)\s+)*sampler2D(?:\s+[A-Za-z_]\w*)?\s*(?=[,)])/;
+    if (!samplerParameter.test(source)) return false;
+
+    const identifiers = new Set(source.match(/\b[A-Za-z_]\w*\b/g));
+    for (const name of textureNames) {
+        if (identifiers.has(name)) {
+            usedTextures.add(name + "_Texture");
+            usedTextures.add(name + "_Sampler");
+        }
+    }
+    return true;
+}
 
 function getVaryingRegex(ioType: string): RegExp {
     return new RegExp(`(?:(flat|smooth|noperspective)\\s+)?${ioType}\\s+(?:(lowp|mediump|highp)\\s+)?(\\w+)\\s+(\\w+)\\s*;`, 'g');
