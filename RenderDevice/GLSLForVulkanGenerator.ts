@@ -120,6 +120,8 @@ export class GLSLForVulkanGenerator {
 
         // todo 
         defMap["GRAPHICS_API_GLES3"] = true;
+        // Both stages use WebGL clip-space Z until the vertex shader returns.
+        defMap["REMAP_Z"] = true;
 
         // particle uniform 
         defMap["COLORKEYCOUNT_8"] = true;
@@ -180,9 +182,7 @@ ${vertexCode}
             if (!resVS.success) {
                 console.error("vertex shader preprocess error", resVS.info_log);
             }
-            vertexCode = resVS.preprocessed_code;
-
-            vertexCode = renameMainFunction(vertexCode, "main_vs");
+            vertexCode = wrapVertexMain(resVS.preprocessed_code);
 
             let fs = `layout(std140, column_major) uniform;
 #define varying in
@@ -1212,10 +1212,16 @@ ${computeCode}
 `
 }
 
-const mainFuncRegex = /\bvoid\s+main\s*\(\s*\)/;
-function renameMainFunction(source: string, newName: string) {
-    const newCode = source.replace(mainFuncRegex, `void ${newName}()`);
-    return newCode;
+function wrapVertexMain(source: string) {
+    let userMain = "laya_VertexMain";
+    while (source.includes(userMain)) userMain += "_";
+    const body = source.replace(/\bvoid\s+main\s*\(\s*(?:void\s*)?\)/g, `void ${userMain}()`);
+    // The backend calls main_vs. Convert the final position even when the user's main returns early.
+    return `${body}
+void main_vs() {
+    ${userMain}();
+    gl_Position.z = (gl_Position.z + gl_Position.w) * 0.5;
+}`;
 }
 
 
