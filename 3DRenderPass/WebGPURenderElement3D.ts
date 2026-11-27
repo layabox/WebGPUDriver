@@ -23,7 +23,7 @@ import { IWebGPUUniformBuffer } from "../RenderDevice/WebGPUUniform/IWebGPUUnifo
 import { WebGPUBaseRenderNode } from "./WebGPUBaseRenderNode";
 import { WebGPURenderContext3D } from "./WebGPURenderContext3D";
 
-
+const emptyDraws: OneDrawCacheInfo[] = [];
 
 /**
  * 基本渲染单元
@@ -79,7 +79,7 @@ export class WebGPURenderElement3D implements IRenderElement3D, IRenderPipelineI
     //缓存每个pass的渲染信息
     protected _passRenderInfo: Map<number, OneDrawPassCacheInfo> = new Map();
     protected _drawPassInfo: OneDrawPassCacheInfo;//当前渲染pass的渲染数据组信息
-    protected _drawCacheArray: OneDrawCacheInfo[];//当前渲染pass的渲染数据
+    protected _drawCacheArray = emptyDraws;//当前渲染pass的渲染数据
 
     //renderElement本身资源改动
     protected _materialStateRevision: number = 0;//记录material或subShader对象改动
@@ -106,6 +106,7 @@ export class WebGPURenderElement3D implements IRenderElement3D, IRenderPipelineI
     public set materialShaderData(value: WebGPUShaderData) {
         if (this._materialShaderData != value) {
             this._materialShaderData = value;
+            this._drawCacheArray = emptyDraws; // Draws prepared for the previous material are no longer valid.
             this._materialStateRevision++;
         }
     }
@@ -269,6 +270,7 @@ export class WebGPURenderElement3D implements IRenderElement3D, IRenderPipelineI
      * @param context
      */
     _preUpdatePre(context: WebGPURenderContext3D) {
+        if (!this._materialShaderData) return;
         if (!this._passRenderInfo.has(context._curRenderGlobalKey)) {
             this._drawPassInfo = new OneDrawPassCacheInfo();
             this._passRenderInfo.set(context._curRenderGlobalKey, this._drawPassInfo);
