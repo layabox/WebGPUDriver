@@ -74,6 +74,15 @@ export class WebGPUBindGroup {
         this._validatedBufferEpoch = WebGPURenderEngine._instance.gpuBufferMgr.bufferResourceChangeEpoch;
     }
 
+    private static readonly _invalid = () => false;
+
+    /** Detach the native handle and force remaining holders to request a new binding. */
+    invalidate(): void {
+        this.gpuRS = null;
+        this.texRefs.length = this.bufferRefs.length = 0;
+        this.isBufferValid = WebGPUBindGroup._invalid;
+    }
+
     /** Common draw-path validation: O(1) unless some buffer resource changed. */
     isBufferValid(): boolean {
         const epoch = WebGPURenderEngine._instance.gpuBufferMgr.bufferResourceChangeEpoch;
@@ -103,18 +112,44 @@ export class WebGPUBindGroup {
 
 }
 
+/** A new group can replace the same key while a render element still holds the old group. */
+class BindGroupMap extends Map<string, WebGPUBindGroup> {
+    set(key: string, group: WebGPUBindGroup): this {
+        const previous = this.get(key);
+        if (previous && previous !== group)
+            previous.invalidate();
+        return super.set(key, group);
+    }
+}
+
 export class WebGPUBindGroupCache {
     static emptyBindGroup: WebGPUBindGroup;
 
     private layoutCache: Map<string, WebGPUBindGroupLayoutInfo> = new Map();
 
-    private bindGroupCache: Map<string, WebGPUBindGroup> = new Map();
+    private bindGroupCache = new BindGroupMap();
     private _invalidGroupsPending: boolean = false;
 
     clearCache() {
         this._invalidGroupsPending = false;
+        this.bindGroupCache.forEach(group => {
+            if (group !== WebGPUBindGroupCache.emptyBindGroup)
+                group.invalidate();
+        });
         this.bindGroupCache.clear();
         this.layoutCache.clear();
+        this._clearScratch();
+    }
+
+    releaseUnusedGroups(): void {
+        this._invalidGroupsPending = false;
+        this.bindGroupCache.forEach(this._removeInvalidGroup, this);
+        this._clearScratch();
+    }
+
+    private _clearScratch(): void {
+        _scratchTex.length = _scratchVer.length = 0;
+        _scratchBufferVersion.length = _scratchBufferVersionValue.length = 0;
     }
 
     /** @internal Coalesce ShaderData destruction into one cleanup at frame end. */
@@ -131,8 +166,11 @@ export class WebGPUBindGroupCache {
     }
 
     private _removeInvalidGroup(group: WebGPUBindGroup, key: string): void {
-        if (!group.isValid())
+        // Fallback bindings may still reference the original, already disposed texture wrapper.
+        if (!group.isValid() || group.texRefs.some(ref => !ref.tex.resource)) {
+            group.invalidate();
             this.bindGroupCache.delete(key);
+        }
     }
 
     private getInfoCacheKey(commands: string[], shaderData: WebGPUShaderData, addition: Map<string, ShaderData>, textureExitsMask: number) {

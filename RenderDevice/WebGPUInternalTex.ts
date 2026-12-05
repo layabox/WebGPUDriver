@@ -461,6 +461,8 @@ export class WebGPUInternalTex implements InternalTexture {
             LayaGL.statAgent.recordCountData(this._statistics_RC_TextureX, -1);
             LayaGL.statAgent.recordCountData(StatElement.C_AllTexture, -1);
             this._resource = null;
+            this.samplerView = null;
+            this.attachmentView = null;
             //底层已销毁：版本自增 + 通知用我的材质重建 bindGroup，避免悬空 view 被继续采样（马赛克/UAF）
             this.resourceVersion++;
             if (this.shaderDatas.size > 0) this._onStateChange();
