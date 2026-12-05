@@ -3,6 +3,7 @@ import { RenderCapable } from "../../../RenderEngine/RenderEnum/RenderCapable";
 import { RenderParams } from "../../../RenderEngine/RenderEnum/RenderParams";
 import { RenderTargetFormat } from "../../../RenderEngine/RenderEnum/RenderTargetFormat";
 import { EventDispatcher } from "../../../events/EventDispatcher";
+import { LayaGL } from "../../../layagl/LayaGL";
 import { NotImplementedError } from "../../../utils/Error";
 import { IRenderEngine } from "../../DriverDesign/RenderDevice/IRenderEngine";
 import { ITextureContext } from "../../DriverDesign/RenderDevice/ITextureContext";
@@ -318,6 +319,7 @@ export class WebGPURenderEngine extends EventDispatcher implements IRenderEngine
 
         this._textureContext = new WebGPUTextureContext(this);
         this._createScreenRT();
+        LayaGL.onReleaseUnusedRenderResources.add(WebGPURenderEngine._releaseUnusedBindGroups);
     }
 
     copySubFrameBuffertoTex(texture: InternalTexture, level: number, xoffset: number, yoffset: number, x: number, y: number, width: number, height: number): void {
@@ -435,6 +437,12 @@ export class WebGPURenderEngine extends EventDispatcher implements IRenderEngine
 
     /** @internal  */
     hasScreenCleared: boolean = false;
+
+    private static _releaseUnusedBindGroups(afterRelease: (callback: () => void) => void): void {
+        const engine = LayaGL.renderEngine;
+        if (engine instanceof WebGPURenderEngine)
+            afterRelease(() => engine.bindGroupCache?.releaseUnusedGroups());
+    }
 
     /**
      * 开始一帧
