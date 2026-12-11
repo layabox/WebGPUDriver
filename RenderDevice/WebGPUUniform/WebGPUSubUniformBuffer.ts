@@ -1,5 +1,5 @@
 import { Shader3D } from "../../../../RenderEngine/RenderShader/Shader3D";
-import { IUniformLayout } from "../../../DriverDesign/RenderDevice/UniformBufferManager/IUniformLayout";
+import { IUniformLayout, UniformLayoutItem } from "../../../DriverDesign/RenderDevice/UniformBufferManager/IUniformLayout";
 import { UniformBufferBlock } from "../../../DriverDesign/RenderDevice/UniformBufferManager/UniformBufferBlock";
 import { UniformBufferCluster } from "../../../DriverDesign/RenderDevice/UniformBufferManager/UniformBufferCluster";
 import { WebGPUShaderData } from "../WebGPUShaderData";
@@ -46,6 +46,18 @@ export class WebGPUSubUniformBuffer extends UniformBufferBlock implements IWebGP
 
     /** @deprecated 内部兼容入口,请使用 removeObserver */
     clearObserver(sd: WebGPUShaderData): void { this.removeObserver(sd); }
+
+    override _writeArrayBuffer(uniform: UniformLayoutItem, value: Float32Array): void {
+        // 元素间有对齐填充，或源和目标共用底层缓冲区时，沿用逐项写入逻辑。
+        if (uniform.size !== uniform.alignStride || uniform.view.buffer === value.buffer) {
+            super._writeArrayBuffer(uniform, value);
+            return;
+        }
+
+        const count = uniform.arrayLength * uniform.size;
+        uniform.view.set(value.length <= count ? value : value.subarray(0, count));
+        this._dirty();
+    }
 
     private _rebuildViews() {
         this.descriptor.uniforms.forEach(u => {

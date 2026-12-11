@@ -62,6 +62,7 @@ export class WebGPUConfig {
 export class WebGPURenderEngine extends EventDispatcher implements IRenderEngine {
     //static _offscreenFormat: GPUTextureFormat;
     static _instance: WebGPURenderEngine;
+    readonly isWebGPU = true;
     _isShaderDebugMode: boolean;
 
     private _canvas: HTMLCanvasElement;

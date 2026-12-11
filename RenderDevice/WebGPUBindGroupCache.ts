@@ -173,7 +173,7 @@ export class WebGPUBindGroupCache {
         }
     }
 
-    private getInfoCacheKey(commands: string[], shaderData: WebGPUShaderData, addition: Map<string, ShaderData>, textureExitsMask: number) {
+    private getInfoCacheKey(commands: string[], shaderData: WebGPUShaderData, addition: Map<string, ShaderData>, additionalNames: string[], textureExitsMask: number) {
         let textureStates = 0;
         let textureExits = 0;
 
@@ -196,11 +196,9 @@ export class WebGPUBindGroupCache {
             getInfoData(mapName, shaderData);
         });
 
-        if (addition) {
-            addition.forEach((data: ShaderData, mapName: string) => {
-                getInfoData(mapName, data as WebGPUShaderData);
-                cacheKey += `,${mapName}`;
-            });
+        for (const mapName of additionalNames) {
+            getInfoData(mapName, addition.get(mapName) as WebGPUShaderData);
+            cacheKey += `,${mapName}`;
         }
 
         textureExits &= textureExitsMask;
@@ -220,10 +218,11 @@ export class WebGPUBindGroupCache {
     // cache bindgrouplayout
     getLayoutInfo(commands: string[], shaderData: WebGPUShaderData, addition: Map<string, ShaderData>, resources: WebGPUUniformPropertyBindingInfo[], textureExitsMask: number) {
 
-        const cacheKey = this.getInfoCacheKey(commands, shaderData, addition, textureExitsMask);
-        if (this.layoutCache.has(cacheKey)) {
-            return this.layoutCache.get(cacheKey);
-        }
+        // 缓存键和绑定组布局共用同一排序，避免插入顺序不同导致纹理掩码的位序不一致。
+        const additionalNames = addition ? Array.from(addition.keys()).sort() : empthArray;
+        const cacheKey = this.getInfoCacheKey(commands, shaderData, addition, additionalNames, textureExitsMask);
+        const cached = this.layoutCache.get(cacheKey);
+        if (cached) return cached;
 
         let entries: GPUBindGroupLayoutEntry[] = [];
         let properties: number[] = [];
@@ -316,10 +315,8 @@ export class WebGPUBindGroupCache {
             func2(mapName, shaderData);
         });
 
-        if (addition) {
-            Array.from(addition.keys()).sort().forEach((mapName: string) => {
-                func2(mapName, addition.get(mapName) as WebGPUShaderData);
-            });
+        for (const mapName of additionalNames) {
+            func2(mapName, addition.get(mapName) as WebGPUShaderData);
         }
 
         let info = new WebGPUBindGroupLayoutInfo(entries, properties, values, textureStates, textureExits);

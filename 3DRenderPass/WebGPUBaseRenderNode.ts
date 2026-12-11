@@ -75,7 +75,8 @@ export class WebGPUBaseRenderNode extends WebBaseRenderNode {
 
         this._additionShaderData = value;
         if (value && value.size > 0) {
-            this._additionShaderDataKeys = Array.from(this._additionShaderData.keys());
+            // 编译着色器时，附加数据块的排列顺序必须与绑定组布局一致。
+            this._additionShaderDataKeys = Array.from(value.keys()).sort();
             for (var [key, shaderdate] of value) {
                 shaderdate.addBindGroupChangeFlag(key, this.bindGroupChangeFlag, this.bindGroupLayoutChangeFlag);
                 shaderdate._defineDatas.addChangeFlagInfo(this.defineDataChangeFlag);
