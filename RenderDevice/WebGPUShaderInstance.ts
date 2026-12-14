@@ -1,3 +1,5 @@
+import { Config } from "../../../../Config";
+import { WebGPUShaderTranslationWorker, WebGPUTranslatedStages } from "./ShaderCompiler/WebGPUShaderTranslationWorker";
 import { ShaderPass } from "../../../RenderEngine/RenderShader/ShaderPass";
 import { ShaderProcessInfo } from "../../../webgl/utils/ShaderCompileDefineBase";
 import { IShaderInstance } from "../../DriverDesign/RenderDevice/IShaderInstance";
@@ -148,9 +150,28 @@ export class WebGPUShaderInstance implements IShaderInstance {
             }
         }
 
+        if (Config.shaderTranslationWorker) {
+            const worker = WebGPUShaderTranslationWorker.forDevice(device);
+            const job = worker.translate(glslObj, isWebGEGLSLSupportEnabled(device), engine.useSPRIV);
+            if (job) {
+                job.then(stages => {
+                    if (!this._destroyed && device === WebGPURenderEngine._instance.getDevice())
+                        this._createModules(glslObj, stages);
+                }).then(undefined, error => console.error("WebGPU shader translation failed", this.name, error));
+                return;
+            }
+        }
+        this._createModules(glslObj);
+    }
+
+    private _createModules(glslObj: ReturnType<typeof GLSLForVulkanGenerator.process>, translated?: WebGPUTranslatedStages): void {
+        const engine = WebGPURenderEngine._instance;
+        const device = engine.getDevice();
         const nativeGLSL = isWebGEGLSLSupportEnabled(device);
         if (nativeGLSL && !glslObj.vertexSamplerParams) {
             this._vsShader = createWebGEGLSLShaderModule(device, glslObj.vertex, "vertex", this.name);
+        } else if (translated) {
+            this._vsShader = this._createTranslatedModule(device, translated.vertex, "vertex");
         } else {
             let vertexSpvRes = glslObj.vertexSamplerParams
                 ? engine.shaderCompiler.glslang.glsl450_combine_to_spirv(glslObj.vertex, "vertex", true)
@@ -178,6 +199,8 @@ export class WebGPUShaderInstance implements IShaderInstance {
 
         if (nativeGLSL && !glslObj.fragmentSamplerParams) {
             this._fsShader = createWebGEGLSLShaderModule(device, glslObj.fragment, "fragment", this.name);
+        } else if (translated) {
+            this._fsShader = this._createTranslatedModule(device, translated.fragment, "fragment");
         } else {
             let fragmentSpvRes = glslObj.fragmentSamplerParams
                 ? engine.shaderCompiler.glslang.glsl450_combine_to_spirv(glslObj.fragment, "fragment", true)
@@ -235,6 +258,14 @@ export class WebGPUShaderInstance implements IShaderInstance {
         }
 
         this.complete = true;
+    }
+
+    private _createTranslatedModule(device: GPUDevice, code: string | ArrayBuffer, stage: WebGEGLSLShaderStage): GPUShaderModule {
+        const module = typeof code === "string"
+            ? device.createShaderModule({ label: this.name, code })
+            : device.createShaderModule({ label: this.name, spv: code } as any);
+        this._logCompilationInfo(module, stage);
+        return module;
     }
 
     private _logCompilationInfo(module: GPUShaderModule, stage: WebGEGLSLShaderStage): void {
