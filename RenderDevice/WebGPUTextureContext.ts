@@ -159,6 +159,13 @@ export class WebGPUTextureContext implements ITextureContext {
     }
 
     createTexture3DInternal(dimension: TextureDimension, width: number, height: number, depth: number, format: TextureFormat, generateMipmap: boolean, sRGB: boolean, premultipliedAlpha: boolean): InternalTexture {
+        if (format === TextureFormat.BC7) {
+            const device = this._engine.getDevice();
+            if (!device.features.has("texture-compression-bc"))
+                throw new Error("BC7 texture arrays require texture-compression-bc");
+            if (width > device.limits.maxTextureDimension2D || height > device.limits.maxTextureDimension2D || depth > device.limits.maxTextureArrayLayers)
+                throw new RangeError("BC7 texture array exceeds device limits");
+        }
         let useSRGBExt = this._isSRGBFormat(format) || (sRGB && this._supportSRGB(format, generateMipmap));
         if (premultipliedAlpha) {
             useSRGBExt = false;
@@ -368,6 +375,9 @@ export class WebGPUTextureContext implements ITextureContext {
             case TextureFormat.DXT5:
                 webgpuTextureFormat = !useSRGB ? WebGPUTextureFormat.bc3_rgba_unorm : WebGPUTextureFormat.bc3_rgba_unorm_srgb;
                 break;
+            case TextureFormat.BC7:
+                webgpuTextureFormat = useSRGB ? WebGPUTextureFormat.bc7_rgba_unorm_srgb : WebGPUTextureFormat.bc7_rgba_unorm;
+                break;
             case TextureFormat.ETC1RGB:
             case TextureFormat.ETC2RGB:
                 webgpuTextureFormat = !useSRGB ? WebGPUTextureFormat.etc2_rgb8unorm : WebGPUTextureFormat.etc2_rgb8unorm_srgb;
@@ -474,6 +484,7 @@ export class WebGPUTextureContext implements ITextureContext {
             case TextureFormat.DXT1:
             case TextureFormat.DXT3:
             case TextureFormat.DXT5:
+            case TextureFormat.BC7:
             case TextureFormat.ETC1RGB:
             case TextureFormat.ETC2RGB:
             case TextureFormat.ETC2RGBA:
@@ -1421,6 +1432,7 @@ export class WebGPUTextureContext implements ITextureContext {
             case TextureFormat.DXT1:
             case TextureFormat.DXT3:
             case TextureFormat.DXT5:
+            case TextureFormat.BC7:
                 // todo  验证 srgb format 和 mipmap webgl1 兼容问题
                 return this._engine.getCapable(RenderCapable.COMPRESS_TEXTURE_S3TC_SRGB);
             default:
